@@ -1,5 +1,10 @@
-import type { ChartTrack, OnlineGenreCategory, Track } from "../types/music";
-import { CURATED_TOP_HITS_ORIGINAL } from "../data/officialHits";
+import type {
+  ChartTrack,
+  DynamicGenreFeedKey,
+  OnlineGenreCategory,
+  Track,
+} from "../types/music";
+import { CURATED_TOP_HITS_ORIGINAL, INITIAL_TOP_HITS_CHART } from "../data/officialHits";
 import { DEFAULT_COVER_IMAGE } from "./trackImporter";
 
 const AUDIUS_HOSTS = [
@@ -10,6 +15,11 @@ const AUDIUS_HOSTS = [
 const PIPED_SEARCH_HOSTS = [
   "https://api.piped.private.coffee",
   "https://pipedapi.kavin.rocks",
+] as const;
+
+const INVIDIOUS_SEARCH_HOSTS = [
+  "https://inv.tux.pizza",
+  "https://invidious.nerdvpn.de",
 ] as const;
 
 interface AudiusTrackItem {
@@ -46,6 +56,15 @@ interface PipedSearchResponse {
   items?: PipedSearchItem[];
 }
 
+interface InvidiousSearchItem {
+  type?: string;
+  videoId?: string;
+  title?: string;
+  author?: string;
+  lengthSeconds?: number;
+  videoThumbnails?: Array<{ url?: string; quality?: string }>;
+}
+
 interface ItunesMetadataItem {
   trackId?: number;
   trackName?: string;
@@ -54,6 +73,7 @@ interface ItunesMetadataItem {
   artworkUrl100?: string;
   trackTimeMillis?: number;
   primaryGenreName?: string;
+  country?: string;
 }
 
 interface ItunesMetadataResponse {
@@ -61,8 +81,8 @@ interface ItunesMetadataResponse {
 }
 
 /**
- * Upgrades artwork URLs (iTunes, Audius, YouTube) to crisp HD resolution (800px–1000px).
- * Note: Used strictly for cover art — iTunes previewUrl is NEVER used for audio.
+ * Upgrades artwork URLs (iTunes, Audius, YouTube, Piped/Google) to crisp HD resolution (800px–1000px).
+ * Strictly used for cover art ONLY — iTunes previewUrl is NEVER accessed or used for audio.
  */
 export function upgradeArtworkToHD(url?: string): string {
   if (!url) return "";
@@ -80,6 +100,9 @@ export function upgradeArtworkToHD(url?: string): string {
   if (/i\.ytimg\.com\/vi\/([^/]+)\/(default|mqdefault)\.jpg/i.test(out)) {
     return out.replace(/\/(default|mqdefault)\.jpg/i, "/hqdefault.jpg");
   }
+  if (/=w\d+-h\d+/i.test(out)) {
+    return out.replace(/=w\d+-h\d+[^&?]*/i, "=w800-h800-l90-rj");
+  }
   return out;
 }
 
@@ -89,15 +112,14 @@ function getAudiusArtworkHD(artwork?: AudiusTrackItem["artwork"]): string {
   return upgradeArtworkToHD(raw) || DEFAULT_COVER_IMAGE;
 }
 
-function isCleanOfficialTitle(title: string, uploader: string, rawQuery = ""): boolean {
+function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boolean {
   const combined = `${title} ${uploader}`.toLowerCase();
+  if (/gerxmvp|say3am/.test(combined)) return true;
   const q = rawQuery.toLowerCase();
-  const allowSpeedVariant = /sped\s*up|slowed|reverb|nightcore|remix|karaoke|instrumental/.test(q);
+  const allowNoise = /karaoke|instrumental|8d|ringtone/.test(q);
   if (
-    !allowSpeedVariant &&
-    /gerxmvp|sped\s*up|slowed\s*\+?\s*reverb|nightcore|ai\s*cover|name\s*that\s*tune|karaoke\s*version|ringtone|8d\s*audio/i.test(
-      combined
-    )
+    !allowNoise &&
+    /name\s*that\s*tune|karaoke\s*version|ringtone|8d\s*audio/i.test(combined)
   ) {
     return false;
   }
@@ -109,14 +131,19 @@ function cleanTrackDisplayMeta(rawTitle: string, rawUploader: string): {
   artist: string;
 } {
   let title = rawTitle
-    .replace(/\[(?:official|lyric|lyrics|audio|hd|hq|mv|video|mp3|128kbps|192kbps|320kbps)[^\]]*\]/gi, "")
-    .replace(/\((?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?(?:\s*video)?)|lyric(?:s)?(?:\s*video)?|audio|hd|hq|\d{2,3}\s*kbps|mp3[_\s]*\d*k?)\)/gi, "")
+    .replace(
+      /\[(?:official|lyric|lyrics|audio|hd|hq|mv|video|mp3|128kbps|192kbps|320kbps)[^\]]*\]/gi,
+      ""
+    )
+    .replace(
+      /\((?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?(?:\s*video)?)|lyric(?:s)?(?:\s*video)?|audio|hd|hq|\d{2,3}\s*kbps|mp3[_\s]*\d*k?)\)/gi,
+      ""
+    )
     .replace(/\s{2,}/g, " ")
     .trim();
 
   let artist = rawUploader.trim() || "Unknown Artist";
 
-  // Many Audius uploads embed "Artist - Title" into track.title
   const dashSplit = title.match(/^([^–-]{2,42}?)\s[-–]\s(.{2,})$/);
   if (dashSplit) {
     const candidateArtist = dashSplit[1].trim();
@@ -139,7 +166,11 @@ function normalizeTitleTokens(text: string): string[] {
     .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 3 && !["the", "and", "feat", "with", "official", "audio", "live"].includes(w));
+    .filter(
+      (w) =>
+        w.length >= 3 &&
+        !["the", "and", "feat", "with", "official", "audio", "live"].includes(w)
+    );
 }
 
 function titlesTooSimilar(a: string, b: string): boolean {
@@ -154,27 +185,51 @@ function titlesTooSimilar(a: string, b: string): boolean {
   return overlap / Math.min(tokA.length, tokB.size) >= 0.7;
 }
 
+function artistsShareTokens(a: string, b: string): boolean {
+  const normA = a
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+  const normB = b
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3);
+  if (normA.length === 0 || normB.length === 0) return false;
+  const setB = new Set(normB);
+  return normA.some((tok) => setB.has(tok));
+}
+
 function inferMoodCategory(genre?: string, hint = ""): OnlineGenreCategory {
   const g = `${genre || ""} ${hint}`.toLowerCase();
-  if (/indo|indonesia|tulus|hindia|pamungkas|bernadya|juicy|mahalini|niki/.test(g)) {
+  if (
+    /indo|indonesia|tulus|hindia|pamungkas|bernadya|juicy|mahalini|niki|nadin|fourtwnty|kunto|sal priadi|feast|dewa|sheila|yovie|raisa|lyodra|tiara|rizky|fiersa/.test(
+      g
+    )
+  ) {
     return "Indo Santai";
   }
   if (/hip|rap|trap/.test(g)) return "Hip-Hop";
-  if (/r&b|soul|chill|lofi|acoustic/.test(g)) return "R&B & Chill";
-  if (/electronic|dance|edm|house|techno|workout|synth/.test(g)) {
+  if (/r&b|soul|chill|lofi|acoustic|night|slowed/.test(g)) return "R&B & Chill";
+  if (/electronic|dance|edm|house|techno|workout|synth|phonk|gerxmvp|sped/.test(g)) {
     return "Nge-Beat / Workout";
   }
   return "Pop Barat";
 }
 
-function mapAudiusTrack(item: AudiusTrackItem, host: string, queryHint = ""): Track | null {
+function mapAudiusTrack(
+  item: AudiusTrackItem,
+  host: string,
+  queryHint = ""
+): Track | null {
   if (!item.id || !item.title) return null;
   const dur = Number(item.duration) || 0;
-  // Strictly enforce full-length tracks (min 60s, max 9m30s — rejects 30s clips & hour-long mixes)
-  if (dur < 60 || dur > 570) return null;
+  // Reject tiny <45s samples and multi-hour DJ mixes (>12m), keep all real tracks & phonk
+  if (dur < 45 || dur > 720) return null;
 
   const rawUploader = item.user?.name || item.user?.handle || "";
-  if (!isCleanOfficialTitle(item.title, rawUploader, queryHint)) return null;
+  if (!isCleanMusicResult(item.title, rawUploader, queryHint)) return null;
 
   const cleaned = cleanTrackDisplayMeta(item.title, rawUploader);
   return {
@@ -191,12 +246,18 @@ function mapAudiusTrack(item: AudiusTrackItem, host: string, queryHint = ""): Tr
     searchQuery: `${cleaned.title} ${cleaned.artist}`,
     downloadable: true,
     genre: item.genre || "Music",
-    moodCategory: inferMoodCategory(item.genre, `${cleaned.title} ${cleaned.artist} ${queryHint}`),
+    moodCategory: inferMoodCategory(
+      item.genre,
+      `${cleaned.title} ${cleaned.artist} ${queryHint}`
+    ),
     addedAt: Date.now(),
   };
 }
 
-async function fetchAudiusJson(path: string, signal?: AbortSignal): Promise<{ host: string; data: AudiusTrackItem[] }> {
+async function fetchAudiusJson(
+  path: string,
+  signal?: AbortSignal
+): Promise<{ host: string; data: AudiusTrackItem[] }> {
   for (const host of AUDIUS_HOSTS) {
     try {
       const resp = await fetch(`${host}${path}`, {
@@ -215,7 +276,7 @@ async function fetchAudiusJson(path: string, signal?: AbortSignal): Promise<{ ho
   return { host: AUDIUS_HOSTS[0], data: [] };
 }
 
-function extractVideoIdFromPipedUrl(url?: string): string | null {
+function extractVideoIdFromUrl(url?: string): string | null {
   if (!url) return null;
   const match = url.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
   if (match) return match[1];
@@ -225,7 +286,7 @@ function extractVideoIdFromPipedUrl(url?: string): string | null {
 
 async function searchPipedMusicFallback(
   query: string,
-  limit = 10,
+  limit = 16,
   signal?: AbortSignal
 ): Promise<Track[]> {
   for (const host of PIPED_SEARCH_HOSTS) {
@@ -238,12 +299,15 @@ async function searchPipedMusicFallback(
       const data = (await resp.json()) as PipedSearchResponse;
       const results: Track[] = [];
       for (const item of data.items || []) {
-        const videoId = extractVideoIdFromPipedUrl(item.url);
+        const videoId = extractVideoIdFromUrl(item.url);
         const dur = Number(item.duration) || 0;
-        if (!videoId || !item.title || dur < 75 || dur > 570) continue;
+        if (!videoId || !item.title || dur < 45 || dur > 720) continue;
         const uploader = item.uploaderName || "Official Audio";
-        if (!isCleanOfficialTitle(item.title, uploader, query)) continue;
-        const cleaned = cleanTrackDisplayMeta(item.title, uploader.replace(/\s*-\s*Topic$/i, ""));
+        if (!isCleanMusicResult(item.title, uploader, query)) continue;
+        const cleaned = cleanTrackDisplayMeta(
+          item.title,
+          uploader.replace(/\s*-\s*Topic$/i, "")
+        );
         results.push({
           id: `yt_${videoId}`,
           externalId: videoId,
@@ -257,7 +321,67 @@ async function searchPipedMusicFallback(
           sourceType: "youtube",
           searchQuery: `${cleaned.title} ${cleaned.artist}`,
           downloadable: false,
-          moodCategory: inferMoodCategory("", `${cleaned.title} ${cleaned.artist} ${query}`),
+          moodCategory: inferMoodCategory(
+            "",
+            `${cleaned.title} ${cleaned.artist} ${query}`
+          ),
+          addedAt: Date.now(),
+        });
+        if (results.length >= limit) break;
+      }
+      if (results.length > 0) return results;
+    } catch {
+      if (signal?.aborted) return [];
+    }
+  }
+  return [];
+}
+
+async function searchInvidiousMusicFallback(
+  query: string,
+  limit = 12,
+  signal?: AbortSignal
+): Promise<Track[]> {
+  for (const host of INVIDIOUS_SEARCH_HOSTS) {
+    try {
+      const resp = await fetch(
+        `${host}/api/v1/search?q=${encodeURIComponent(query)}&type=video`,
+        { signal }
+      );
+      if (!resp.ok) continue;
+      const items = (await resp.json()) as InvidiousSearchItem[];
+      if (!Array.isArray(items)) continue;
+      const results: Track[] = [];
+      for (const item of items) {
+        const videoId = item.videoId;
+        const dur = Number(item.lengthSeconds) || 0;
+        if (!videoId || !item.title || dur < 45 || dur > 720) continue;
+        const uploader = item.author || "Official Audio";
+        if (!isCleanMusicResult(item.title, uploader, query)) continue;
+        const cleaned = cleanTrackDisplayMeta(
+          item.title,
+          uploader.replace(/\s*-\s*Topic$/i, "")
+        );
+        const thumb =
+          item.videoThumbnails?.[0]?.url ||
+          `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        results.push({
+          id: `yt_${videoId}`,
+          externalId: videoId,
+          youtubeId: videoId,
+          title: cleaned.title,
+          artist: cleaned.artist,
+          album: "Full Track Audio",
+          duration: Math.round(dur),
+          format: "FULL TRACK",
+          coverUrl: upgradeArtworkToHD(thumb) || DEFAULT_COVER_IMAGE,
+          sourceType: "youtube",
+          searchQuery: `${cleaned.title} ${cleaned.artist}`,
+          downloadable: false,
+          moodCategory: inferMoodCategory(
+            "",
+            `${cleaned.title} ${cleaned.artist} ${query}`
+          ),
           addedAt: Date.now(),
         });
         if (results.length >= limit) break;
@@ -271,16 +395,82 @@ async function searchPipedMusicFallback(
 }
 
 /**
- * Fetches HD 800x800bb album art & official full track duration metadata ONLY from iTunes.
- * STRICTLY NEVER accesses or stores previewUrl.
+ * Searches global official music catalog via public iTunes Search API (limit=50, offset supported).
+ * STRICTLY extracts metadata (title, artist, album, HD 800x800 artwork, full trackTimeMillis duration).
+ * NEVER accesses or stores previewUrl — playback resolves via Audius/Piped/YouTube full tracks!
  */
+async function searchItunesCatalogMetadata(
+  term: string,
+  limit = 50,
+  offset = 0,
+  signal?: AbortSignal,
+  countryHint?: "id" | "us"
+): Promise<Track[]> {
+  try {
+    const countryParam = countryHint ? `&country=${countryHint}` : "";
+    const resp = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(
+        term
+      )}&media=music&entity=song&limit=${Math.min(50, limit)}&offset=${Math.max(
+        0,
+        offset
+      )}${countryParam}`,
+      { signal }
+    );
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as ItunesMetadataResponse;
+    const items = Array.isArray(data.results) ? data.results : [];
+    const out: Track[] = [];
+
+    for (const item of items) {
+      if (!item.trackName || !item.artistName) continue;
+      const dur = item.trackTimeMillis
+        ? Math.round(item.trackTimeMillis / 1000)
+        : 210;
+      if (dur < 45 || dur > 720) continue;
+      if (!isCleanMusicResult(item.trackName, item.artistName, term)) continue;
+
+      const tid = item.trackId
+        ? `itunes_${item.trackId}`
+        : `itunes_${item.trackName.toLowerCase().replace(/[^a-z0-9]/g, "")}_${item.artistName
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "")}`;
+
+      out.push({
+        id: tid,
+        externalId: item.trackId ? String(item.trackId) : undefined,
+        title: item.trackName.trim(),
+        artist: item.artistName.trim(),
+        album: item.collectionName?.trim() || "Official Release",
+        duration: dur,
+        format: "FULL TRACK",
+        coverUrl: upgradeArtworkToHD(item.artworkUrl100) || DEFAULT_COVER_IMAGE,
+        sourceType: "youtube",
+        searchQuery: `${item.trackName.trim()} ${item.artistName.trim()}`,
+        downloadable: false,
+        genre: item.primaryGenreName || "Music",
+        moodCategory: inferMoodCategory(
+          item.primaryGenreName,
+          `${item.trackName} ${item.artistName} ${term}`
+        ),
+        addedAt: Date.now(),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function fetchItunesArtworkMetadataOnly(
   term: string,
   signal?: AbortSignal
 ): Promise<{ coverUrl?: string; duration?: number; album?: string } | null> {
   try {
     const resp = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=1`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(
+        term
+      )}&media=music&entity=song&limit=1`,
       { signal }
     );
     if (!resp.ok) return null;
@@ -289,7 +479,9 @@ async function fetchItunesArtworkMetadataOnly(
     if (!first) return null;
     return {
       coverUrl: upgradeArtworkToHD(first.artworkUrl100),
-      duration: first.trackTimeMillis ? Math.round(first.trackTimeMillis / 1000) : undefined,
+      duration: first.trackTimeMillis
+        ? Math.round(first.trackTimeMillis / 1000)
+        : undefined,
       album: first.collectionName,
     };
   } catch {
@@ -297,7 +489,7 @@ async function fetchItunesArtworkMetadataOnly(
   }
 }
 
-function deduplicateTracks(tracks: Track[], limit: number): Track[] {
+export function deduplicateTracks(tracks: Track[], limit: number): Track[] {
   const seen = new Set<string>();
   const out: Track[] = [];
   for (const t of tracks) {
@@ -313,94 +505,200 @@ function deduplicateTracks(tracks: Track[], limit: number): Track[] {
   return out;
 }
 
+export function curatedChartToTrack(item: ChartTrack): Track {
+  return {
+    id: item.id,
+    youtubeId: item.youtubeId,
+    title: item.title,
+    artist: item.artist,
+    album: item.album,
+    duration: item.duration && item.duration >= 45 ? item.duration : 210,
+    format: item.streamUrl ? "MP3 FULL" : "FULL TRACK",
+    coverUrl: upgradeArtworkToHD(item.coverUrl) || DEFAULT_COVER_IMAGE,
+    streamUrl: item.streamUrl,
+    sourceType: item.streamUrl ? "stream" : "youtube",
+    searchQuery: `${item.title} ${item.artist}`,
+    downloadable: Boolean(item.streamUrl),
+    genre: item.genre,
+    moodCategory: item.moodCategory,
+    addedAt: Date.now(),
+  };
+}
+
+export function searchCuratedCatalog(query: string): Track[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return INITIAL_TOP_HITS_CHART.filter((item) => {
+    const haystack = `${item.title} ${item.artist} ${item.album} ${item.genre}`.toLowerCase();
+    return haystack.includes(q);
+  }).map(curatedChartToTrack);
+}
+
 /**
- * Primary Online Full-Track Search (Audius Discovery API primary + Piped full-duration fallback).
- * Strictly returns full 1m–9.5m tracks, NEVER 30-second previews.
+ * Interleaves tracks from multiple providers cleanly so search results show both
+ * Audius full CORS streams, official iTunes catalog tracks, and Piped/Invidious matches
+ * without one source burying the others, while keeping exact artist/title matches on top.
+ */
+function scoreRelevance(track: Track, query: string): number {
+  const q = query.toLowerCase().trim();
+  const title = track.title.toLowerCase();
+  const artist = track.artist.toLowerCase();
+  let score = 0;
+  if (title === q) score += 100;
+  else if (title.startsWith(q)) score += 65;
+  else if (title.includes(q)) score += 45;
+
+  if (artist === q) score += 90;
+  else if (artist.includes(q)) score += 55;
+
+  if (/gerxmvp/i.test(`${track.title} ${track.artist}`) && /angel|gerxmvp/i.test(q)) {
+    score += 40;
+  }
+  if (track.streamUrl) score += 10;
+  if (track.youtubeId) score += 8;
+  return score;
+}
+
+/**
+ * UNIVERSAL UNLIMITED SEARCH:
+ * Queries Audius Discovery API (limit=50), iTunes Global Catalog API (limit=50),
+ * Piped Music API, Invidious fallback, and Instant Curated Catalog in parallel.
+ * Returns 50+ relevant tracks for any artist, song, remix, phonk, or ANGEL GERXMVP!
  */
 export async function searchFullTracks(
   query: string,
-  limit = 25,
-  signal?: AbortSignal
+  limit = 65,
+  signal?: AbortSignal,
+  page = 0
 ): Promise<Track[]> {
   const clean = query.trim();
   if (!clean) return [];
 
-  const [audiusResult, pipedResults] = await Promise.all([
+  const curatedMatches = page === 0 ? searchCuratedCatalog(clean) : [];
+  const offset = page * 50;
+
+  const [audiusResult, itunesResults, pipedResults] = await Promise.all([
     fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent(clean)}&app_name=AURA_SOUND&limit=${Math.min(
-        30,
-        limit + 8
-      )}`,
+      `/v1/tracks/search?query=${encodeURIComponent(
+        clean
+      )}&app_name=AURA_SOUND&limit=50&offset=${page * 25}`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-    searchPipedMusicFallback(clean, 8, signal).catch(() => [] as Track[]),
+    searchItunesCatalogMetadata(clean, 50, offset, signal).catch(() => [] as Track[]),
+    searchPipedMusicFallback(clean, 18, signal).catch(() => [] as Track[]),
   ]);
 
   if (signal?.aborted) return [];
+
+  let videoTracks = pipedResults;
+  if (videoTracks.length < 4) {
+    const invResults = await searchInvidiousMusicFallback(clean, 12, signal).catch(
+      () => [] as Track[]
+    );
+    videoTracks = [...videoTracks, ...invResults];
+  }
 
   const audiusTracks = audiusResult.data
     .map((item) => mapAudiusTrack(item, audiusResult.host, clean))
     .filter((t): t is Track => Boolean(t));
 
-  // If Audius found full CORS-playable streams for this search, lead with them and complement with Piped hits
-  const combined = [...audiusTracks, ...pipedResults];
+  // Combine and rank by relevance while keeping rich diversity across all sources
+  const combined = [...curatedMatches, ...itunesResults, ...audiusTracks, ...videoTracks];
+  combined.sort((a, b) => scoreRelevance(b, clean) - scoreRelevance(a, clean));
+
   return deduplicateTracks(combined, limit);
 }
 
 /**
- * Resolves a ChartTrack or unstreamed Track into a full-duration playable track (3–5 minutes).
- * Tries Audius full-track stream first (enabling Web Audio 5-Band EQ & Visualizer),
- * then falls back to Piped/YouTube full-length track playback.
+ * Resolves a ChartTrack, iTunes metadata track, or unstreamed Track into a full-duration
+ * playable track (never 30-second previews).
  */
 export async function resolveFullTrackStream(
   track: Track,
   signal?: AbortSignal
 ): Promise<Track | null> {
   if (track.sourceType === "local") return track;
-  if (track.streamUrl && !/audio-ssl\.itunes\.apple\.com|preview/i.test(track.streamUrl)) {
+  if (
+    track.streamUrl &&
+    !/audio-ssl\.itunes\.apple\.com|preview/i.test(track.streamUrl)
+  ) {
     return track;
   }
 
   const query = track.searchQuery || `${track.title} ${track.artist}`;
-  const audiusResp = await fetchAudiusJson(
-    `/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=AURA_SOUND&limit=8`,
-    signal
-  ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }));
+  const isSpecialYouTubeArtist = /gerxmvp|say3am/i.test(track.artist);
 
-  const audiusCandidates = audiusResp.data
-    .map((item) => mapAudiusTrack(item, audiusResp.host, query))
-    .filter((t): t is Track => Boolean(t));
+  if (!isSpecialYouTubeArtist) {
+    const audiusResp = await fetchAudiusJson(
+      `/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=AURA_SOUND&limit=8`,
+      signal
+    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }));
 
-  if (audiusCandidates.length > 0) {
-    const exactMatch =
-      audiusCandidates.find((c) => titlesTooSimilar(c.title, track.title)) || audiusCandidates[0];
-    return {
-      ...track,
-      streamUrl: exactMatch.streamUrl,
-      coverUrl:
-        track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
-          ? track.coverUrl
-          : exactMatch.coverUrl,
-      duration: track.duration >= 60 ? track.duration : exactMatch.duration,
-      format: "MP3 FULL",
-      sourceType: "stream",
-    };
+    const audiusCandidates = audiusResp.data
+      .map((item) => mapAudiusTrack(item, audiusResp.host, query))
+      .filter((t): t is Track => Boolean(t));
+
+    if (audiusCandidates.length > 0) {
+      const exactMatch =
+        audiusCandidates.find(
+          (c) =>
+            titlesTooSimilar(c.title, track.title) &&
+            (artistsShareTokens(c.artist, track.artist) || !track.youtubeId)
+        ) || (!track.youtubeId && !track.id.startsWith("itunes_") ? audiusCandidates[0] : undefined);
+
+      if (exactMatch) {
+        return {
+          ...track,
+          streamUrl: exactMatch.streamUrl,
+          coverUrl:
+            track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
+              ? track.coverUrl
+              : exactMatch.coverUrl,
+          duration: track.duration >= 45 ? track.duration : exactMatch.duration,
+          format: "MP3 FULL",
+          sourceType: "stream",
+        };
+      }
+    }
   }
 
   if (track.youtubeId) {
     return { ...track, sourceType: "youtube" };
   }
 
-  const pipedMatches = await searchPipedMusicFallback(query, 3, signal).catch(() => [] as Track[]);
+  const pipedMatches = await searchPipedMusicFallback(query, 5, signal).catch(
+    () => [] as Track[]
+  );
   if (pipedMatches.length > 0) {
+    const bestPiped =
+      pipedMatches.find((p) => titlesTooSimilar(p.title, track.title)) ||
+      pipedMatches[0];
     return {
       ...track,
-      youtubeId: pipedMatches[0].youtubeId,
+      youtubeId: bestPiped.youtubeId,
       coverUrl:
         track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
           ? track.coverUrl
-          : pipedMatches[0].coverUrl,
-      duration: track.duration >= 60 ? track.duration : pipedMatches[0].duration,
+          : bestPiped.coverUrl,
+      duration: track.duration >= 45 ? track.duration : bestPiped.duration,
+      sourceType: "youtube",
+    };
+  }
+
+  const invMatches = await searchInvidiousMusicFallback(query, 4, signal).catch(
+    () => [] as Track[]
+  );
+  if (invMatches.length > 0) {
+    const bestInv =
+      invMatches.find((p) => titlesTooSimilar(p.title, track.title)) || invMatches[0];
+    return {
+      ...track,
+      youtubeId: bestInv.youtubeId,
+      coverUrl:
+        track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
+          ? track.coverUrl
+          : bestInv.coverUrl,
+      duration: track.duration >= 45 ? track.duration : bestInv.duration,
       sourceType: "youtube",
     };
   }
@@ -408,38 +706,262 @@ export async function resolveFullTrackStream(
   return null;
 }
 
+const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
+  all: [
+    "Top Hits 2025",
+    "Indonesian Pop",
+    "Global Pop R&B",
+    "GERXMVP ANGEL",
+    "Indie Pop Indonesia",
+    "Phonk Electronic",
+  ],
+  "indo-hits": [
+    "Tulus Mahalini Rizky Febian",
+    "Bernadya Juicy Luicy",
+    "Lyodra Tiara Andini",
+    "Pamungkas Raisa",
+    "Virgoun Sheila on 7",
+    "Dewa 19 Pop Indonesia",
+  ],
+  "indo-indie": [
+    "Hindia Feast Baskara",
+    "Nadin Amizah Fourtwnty",
+    "Kunto Aji Sal Priadi",
+    "Reality Club Efek Rumah Kaca",
+    "Danilla Payung Teduh",
+    "Dialogue Indie Indonesia",
+  ],
+  "global-pop-rnb": [
+    "The Weeknd SZA",
+    "Sabrina Carpenter Billie Eilish",
+    "Bruno Mars Ariana Grande",
+    "Kendrick Lamar Drake",
+    "Dua Lipa Olivia Rodrigo",
+    "Frank Ocean Daniel Caesar",
+  ],
+  "phonk-electronic": [
+    "GERXMVP",
+    "Brazilian Phonk Drift",
+    "Kordhell DVRST Phonk",
+    "Fred again Daft Punk",
+    "Electronic House Dance",
+    "Synthwave Bass Phonk",
+  ],
+  "chill-night": [
+    "NIKI keshi Joji",
+    "Late Night Drive R&B",
+    "Steve Lacy Giveon",
+    "Lo-Fi Chill Beats",
+    "Cigarettes After Sex Men I Trust",
+    "Midnight Soul Acoustic",
+  ],
+  "angel-gerxmvp": [
+    "GERXMVP",
+    "ANGEL GERXMVP",
+    "Sigilkrush GERXMVP",
+    "VORTEXX GERXMVP",
+    "SAY3AM GERXMVP",
+  ],
+};
+
 /**
- * Populates Home with real full-duration popular tracks (Indonesian + Global) & HD artwork.
+ * Dynamic Unlimited Pagination Feed for Home & Explore:
+ * Fetches fresh batches of 20–30+ tracks per page across Audius, iTunes (limit=35 + offset),
+ * Piped, and Curated Catalog so users can click "Muat Lebih Banyak" endlessly across genres.
+ */
+export async function discoverDynamicFeed(
+  feedKey: DynamicGenreFeedKey,
+  page = 0,
+  limit = 28,
+  signal?: AbortSignal
+): Promise<{ tracks: Track[]; hasMore: boolean }> {
+  const queries = GENRE_FEED_QUERIES[feedKey] || GENRE_FEED_QUERIES.all;
+  const qPrimary = queries[page % queries.length];
+  const qSecondary = queries[(page + 1) % queries.length];
+  const itunesOffset = Math.floor(page / queries.length) * 25;
+  const isIndo = feedKey === "indo-hits" || feedKey === "indo-indie";
+
+  // Seed matching curated tracks cleanly on page 0
+  const curatedSeeds: Track[] =
+    page === 0
+      ? INITIAL_TOP_HITS_CHART.filter((item) => {
+          if (feedKey === "all") return true;
+          if (feedKey === "angel-gerxmvp") {
+            return /gerxmvp|say3am/i.test(`${item.title} ${item.artist}`);
+          }
+          if (feedKey === "indo-hits") return item.regionTag === "Indonesia";
+          if (feedKey === "indo-indie") {
+            return (
+              item.regionTag === "Indonesia" &&
+              /indie|folk|alternative/i.test(item.genre)
+            );
+          }
+          if (feedKey === "global-pop-rnb") {
+            return (
+              item.regionTag === "Global" &&
+              (item.moodCategory === "Pop Barat" || item.moodCategory === "Hip-Hop")
+            );
+          }
+          if (feedKey === "phonk-electronic") {
+            return (
+              item.moodCategory === "Nge-Beat / Workout" ||
+              /phonk|electronic|gerxmvp/i.test(`${item.genre} ${item.artist}`)
+            );
+          }
+          if (feedKey === "chill-night") {
+            return item.moodCategory === "R&B & Chill";
+          }
+          return true;
+        }).map(curatedChartToTrack)
+      : [];
+
+  const [audiusPrimary, audiusTrending, itunesPrimary, itunesSecondary, pipedBatch] =
+    await Promise.all([
+      fetchAudiusJson(
+        `/v1/tracks/search?query=${encodeURIComponent(
+          qPrimary
+        )}&app_name=AURA_SOUND&limit=25&offset=${page * 15}`,
+        signal
+      ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
+      feedKey === "all" || feedKey === "phonk-electronic"
+        ? fetchAudiusJson(
+            `/v1/tracks/trending?app_name=AURA_SOUND&limit=20&offset=${page * 15}`,
+            signal
+          ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
+        : Promise.resolve({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }),
+      searchItunesCatalogMetadata(
+        qPrimary,
+        30,
+        itunesOffset,
+        signal,
+        isIndo ? "id" : undefined
+      ).catch(() => [] as Track[]),
+      feedKey !== "angel-gerxmvp"
+        ? searchItunesCatalogMetadata(
+            qSecondary,
+            20,
+            itunesOffset,
+            signal,
+            isIndo ? "id" : undefined
+          ).catch(() => [] as Track[])
+        : Promise.resolve([] as Track[]),
+      feedKey === "angel-gerxmvp" || feedKey === "phonk-electronic"
+        ? searchPipedMusicFallback(qPrimary, 14, signal).catch(() => [] as Track[])
+        : Promise.resolve([] as Track[]),
+    ]);
+
+  if (signal?.aborted) return { tracks: [], hasMore: false };
+
+  const audiusMapped = [
+    ...audiusPrimary.data.map((item) =>
+      mapAudiusTrack(item, audiusPrimary.host, qPrimary)
+    ),
+    ...audiusTrending.data.map((item) =>
+      mapAudiusTrack(item, audiusTrending.host, qPrimary)
+    ),
+  ].filter((t): t is Track => Boolean(t));
+
+  // Interleave sources cleanly so every page mixes Curated + iTunes HD + Audius CORS + Piped
+  const interleaved: Track[] = [...curatedSeeds];
+  const maxLen = Math.max(
+    itunesPrimary.length,
+    itunesSecondary.length,
+    audiusMapped.length,
+    pipedBatch.length
+  );
+  for (let i = 0; i < maxLen; i++) {
+    if (pipedBatch[i]) interleaved.push(pipedBatch[i]);
+    if (audiusMapped[i]) interleaved.push(audiusMapped[i]);
+    if (itunesPrimary[i]) interleaved.push(itunesPrimary[i]);
+    if (itunesSecondary[i]) interleaved.push(itunesSecondary[i]);
+  }
+
+  const tracks = deduplicateTracks(interleaved, limit);
+  return {
+    tracks,
+    hasMore: tracks.length >= 8 || page < queries.length * 3,
+  };
+}
+
+/**
+ * Fetches immediate ANGEL GERXMVP & trending showcase tracks for Search initial view
+ * so Search opens directly with playable GERXMVP & world hits without requiring typing first.
+ */
+export async function fetchAngelAndTrendingShowcase(
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const angelCurated = INITIAL_TOP_HITS_CHART.filter((item) =>
+    /gerxmvp|say3am/i.test(`${item.title} ${item.artist}`)
+  ).map(curatedChartToTrack);
+
+  const [angelItunes, angelPiped, globalRes] = await Promise.all([
+    searchItunesCatalogMetadata("GERXMVP", 20, 0, signal).catch(() => [] as Track[]),
+    searchPipedMusicFallback("GERXMVP ANGEL", 10, signal).catch(() => [] as Track[]),
+    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=16`, signal).catch(
+      () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
+    ),
+  ]);
+
+  const trendingAudius = globalRes.data
+    .map((item) => mapAudiusTrack(item, globalRes.host))
+    .filter((t): t is Track => Boolean(t));
+
+  return deduplicateTracks(
+    [...angelCurated, ...angelItunes, ...angelPiped, ...trendingAudius],
+    30
+  );
+}
+
+/**
+ * Populates initial Home charts & enriches curated catalog HD artwork.
  */
 export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
   featuredHits: ChartTrack[];
   globalHits: ChartTrack[];
   indoHits: ChartTrack[];
 }> {
-  const [trendingRes, indoRes1, indoRes2, globalRes, ...artEnrichments] = await Promise.all([
-    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=20`, signal).catch(() => ({
-      host: AUDIUS_HOSTS[0],
-      data: [] as AudiusTrackItem[],
-    })),
-    fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent("Pamungkas")}&app_name=AURA_SOUND&limit=6`,
-      signal
-    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-    fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent("Tulus Hindia")}&app_name=AURA_SOUND&limit=8`,
-      signal
-    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-    fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent("The Weeknd Bruno Mars")}&app_name=AURA_SOUND&limit=8`,
-      signal
-    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-    ...CURATED_TOP_HITS_ORIGINAL.slice(0, 14).map((seed) =>
-      fetchItunesArtworkMetadataOnly(`${seed.title} ${seed.artist}`, signal)
-    ),
-  ]);
+  const seedsToEnrich = CURATED_TOP_HITS_ORIGINAL.map((seed, idx) => ({ seed, idx }))
+    .filter(({ seed }) => !seed.coverUrl)
+    .slice(0, 24);
+
+  const [trendingRes, indoRes1, indoRes2, globalRes, ...artEnrichments] =
+    await Promise.all([
+      fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=25`, signal).catch(
+        () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
+      ),
+      fetchAudiusJson(
+        `/v1/tracks/search?query=${encodeURIComponent(
+          "Pamungkas"
+        )}&app_name=AURA_SOUND&limit=8`,
+        signal
+      ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
+      fetchAudiusJson(
+        `/v1/tracks/search?query=${encodeURIComponent(
+          "Tulus Hindia"
+        )}&app_name=AURA_SOUND&limit=10`,
+        signal
+      ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
+      fetchAudiusJson(
+        `/v1/tracks/search?query=${encodeURIComponent(
+          "The Weeknd Bruno Mars"
+        )}&app_name=AURA_SOUND&limit=10`,
+        signal
+      ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
+      ...seedsToEnrich.map(({ seed }) =>
+        fetchItunesArtworkMetadataOnly(`${seed.title} ${seed.artist}`, signal)
+      ),
+    ]);
+
+  const enrichmentByIndex = new Map<
+    number,
+    { coverUrl?: string; duration?: number; album?: string } | null
+  >();
+  seedsToEnrich.forEach(({ idx }, pos) => {
+    enrichmentByIndex.set(idx, artEnrichments[pos] ?? null);
+  });
 
   const featuredHits: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.map((seed, idx) => {
-    const enriched = idx < artEnrichments.length ? artEnrichments[idx] : null;
+    const enriched = enrichmentByIndex.get(idx);
     return {
       id: `tophit_${idx + 1}_${seed.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
       rank: idx + 1,
@@ -447,11 +969,15 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
       artist: seed.artist,
       album: enriched?.album || seed.album,
       genre: seed.genre,
-      coverUrl: enriched?.coverUrl || DEFAULT_COVER_IMAGE,
+      coverUrl: seed.coverUrl || enriched?.coverUrl || DEFAULT_COVER_IMAGE,
       country: seed.country,
       regionTag: seed.regionTag,
       moodCategory: seed.moodCategory,
-      duration: enriched?.duration && enriched.duration >= 60 ? enriched.duration : seed.duration,
+      duration:
+        enriched?.duration && enriched.duration >= 45
+          ? enriched.duration
+          : seed.duration,
+      youtubeId: seed.youtubeId,
     };
   });
 
@@ -465,11 +991,19 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
 
   const indoAudius = [...indoRes1.data, ...indoRes2.data]
     .map((item, idx) =>
-      mapAudiusTrack(item, idx < indoRes1.data.length ? indoRes1.host : indoRes2.host, "indonesia")
+      mapAudiusTrack(
+        item,
+        idx < indoRes1.data.length ? indoRes1.host : indoRes2.host,
+        "indonesia"
+      )
     )
     .filter((t): t is Track => Boolean(t));
 
-  const toChart = (t: Track, rank: number, region: "Global" | "Indonesia"): ChartTrack => ({
+  const toChart = (
+    t: Track,
+    rank: number,
+    region: "Global" | "Indonesia"
+  ): ChartTrack => ({
     id: t.id,
     rank,
     title: t.title,
@@ -479,15 +1013,17 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
     coverUrl: t.coverUrl,
     country: region === "Indonesia" ? "id" : "us",
     regionTag: region,
-    moodCategory: t.moodCategory || (region === "Indonesia" ? "Indo Santai" : "Pop Barat"),
+    moodCategory:
+      t.moodCategory || (region === "Indonesia" ? "Indo Santai" : "Pop Barat"),
     duration: t.duration,
     streamUrl: t.streamUrl,
+    youtubeId: t.youtubeId,
   });
 
-  const globalHits = deduplicateTracks([...trendingTracks, ...globalAudius], 14).map((t, i) =>
-    toChart(t, i + 1, "Global")
+  const globalHits = deduplicateTracks([...trendingTracks, ...globalAudius], 20).map(
+    (t, i) => toChart(t, i + 1, "Global")
   );
-  const indoHits = deduplicateTracks(indoAudius, 12).map((t, i) =>
+  const indoHits = deduplicateTracks(indoAudius, 16).map((t, i) =>
     toChart(t, i + 1, "Indonesia")
   );
 
@@ -503,6 +1039,8 @@ const RADIO_SEEDS_INDO = [
   "Juicy Luicy",
   "Feast",
   "Sal Priadi",
+  "Bernadya",
+  "Nadin Amizah",
 ];
 
 const RADIO_SEEDS_GLOBAL = [
@@ -514,12 +1052,14 @@ const RADIO_SEEDS_GLOBAL = [
   "Billie Eilish",
   "Frank Ocean",
   "Daniel Caesar",
+  "GERXMVP",
+  "Sabrina Carpenter",
 ];
 
 /**
  * Smart Auto-Play Radio Queue:
  * Generates diverse full-length tracks from different artists/vibes so hitting Next
- * or finishing a track from Search NEVER replays duplicates/remixes of the searched title.
+ * or finishing a track NEVER gets stuck repeating a single searched title.
  */
 export async function fetchSmartRadioTracks(
   seedTrack: Track,
@@ -541,17 +1081,15 @@ export async function fetchSmartRadioTracks(
     ? RADIO_SEEDS_INDO.filter((artist) => !seedText.includes(artist.toLowerCase()))
     : RADIO_SEEDS_GLOBAL.filter((artist) => !seedText.includes(artist.toLowerCase()));
 
-  // Pick 3 randomized seeds from the complementary vibe pool
   const shuffledSeeds = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
 
   const [trendingRes, ...seedResults] = await Promise.all([
-    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=14`, signal).catch(() => ({
-      host: AUDIUS_HOSTS[0],
-      data: [] as AudiusTrackItem[],
-    })),
+    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=18`, signal).catch(
+      () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
+    ),
     ...shuffledSeeds.map((q) =>
       fetchAudiusJson(
-        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=AURA_SOUND&limit=6`,
+        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=AURA_SOUND&limit=8`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
     ),
@@ -559,7 +1097,18 @@ export async function fetchSmartRadioTracks(
 
   if (signal?.aborted) return [];
 
-  const candidatePool: Track[] = [];
+  // Also grab a batch of live iTunes diversity tracks for endless Smart Radio variety
+  const liveDiversity = await searchItunesCatalogMetadata(
+    shuffledSeeds[0] || (isIndoVibe ? "Indonesian Pop" : "Top Hits"),
+    20,
+    Math.floor(Math.random() * 20),
+    signal,
+    isIndoVibe ? "id" : undefined
+  ).catch(() => [] as Track[]);
+
+  const curatedPool = INITIAL_TOP_HITS_CHART.map(curatedChartToTrack);
+  const candidatePool: Track[] = [...curatedPool, ...liveDiversity];
+
   for (const res of seedResults) {
     for (const item of res.data) {
       const mapped = mapAudiusTrack(item, res.host, isIndoVibe ? "indonesia" : "");
@@ -575,20 +1124,18 @@ export async function fetchSmartRadioTracks(
   const seenArtists = new Set<string>();
   const filtered: Track[] = [];
 
-  // Shuffle candidates before picking to guarantee varied order every time
   const randomized = candidatePool.sort(() => Math.random() - 0.5);
 
   for (const candidate of randomized) {
     if (excludeIds.has(candidate.id)) continue;
     if (forbiddenTitles.some((t) => titlesTooSimilar(candidate.title, t))) continue;
 
-    // Encourage artist variety in radio queue (max 1 track per artist in one batch)
     const artistKey = candidate.artist.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (artistKey && seenArtists.has(artistKey)) continue;
     if (artistKey) seenArtists.add(artistKey);
 
     filtered.push(candidate);
-    if (filtered.length >= 12) break;
+    if (filtered.length >= 16) break;
   }
 
   return filtered;

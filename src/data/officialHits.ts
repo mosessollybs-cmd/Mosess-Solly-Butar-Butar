@@ -1,4 +1,4 @@
-import type { ChartTrack } from "../types/music";
+import type { ChartTrack, OnlineGenreCategory } from "../types/music";
 
 export interface CuratedHitSeed {
   title: string;
@@ -7,16 +7,23 @@ export interface CuratedHitSeed {
   genre: string;
   country: "us" | "id";
   regionTag: "Global" | "Indonesia";
-  moodCategory:
-    | "R&B & Chill"
-    | "Pop Barat"
-    | "Hip-Hop"
-    | "Indo Santai"
-    | "Nge-Beat / Workout";
+  moodCategory: OnlineGenreCategory;
   duration: number;
+  coverUrl?: string;
+  youtubeId?: string;
 }
 
+const ANGEL_EP_ART =
+  "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/ee/ad/34/eead34bf-1878-c2a0-4bcc-0ca4aec29862/197189828447.jpg/800x800bb.jpg";
+const SIGILKRUSH_EP_ART =
+  "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/18/76/51/1876519f-5e07-264a-7573-2f7f0f4b146f/859781947123_cover.jpg/800x800bb.jpg";
+const VORTEXX_EP_ART =
+  "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/7d/01/ed/7d01ed8a-00e4-0b27-523e-cc579113e231/197190176490.jpg/800x800bb.jpg";
+const AMNESIA_EP_ART =
+  "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/6b/5d/7c/6b5d7c8c-4c9b-474f-80a5-daf54c2fa2ec/197189654213.jpg/800x800bb.jpg";
+
 export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
+  // Featured Global + ANGEL GERXMVP + Indonesia Studio Catalog (54 Varied Tracks)
   {
     title: "Blinding Lights",
     artist: "The Weeknd",
@@ -28,6 +35,18 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     duration: 200,
   },
   {
+    title: "ANGEL",
+    artist: "GERXMVP",
+    album: "ANGEL - EP",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 136,
+    coverUrl: ANGEL_EP_ART,
+    youtubeId: "9qnfVY213Tw",
+  },
+  {
     title: "Die With A Smile",
     artist: "Lady Gaga & Bruno Mars",
     album: "Die With A Smile",
@@ -36,6 +55,28 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     regionTag: "Global",
     moodCategory: "Pop Barat",
     duration: 251,
+  },
+  {
+    title: "To The Bone",
+    artist: "Pamungkas",
+    album: "Flying Solo",
+    genre: "Indonesian Indie Pop",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 345,
+  },
+  {
+    title: "ANGEL (SPED UP)",
+    artist: "GERXMVP",
+    album: "ANGEL - EP",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 118,
+    coverUrl: ANGEL_EP_ART,
+    youtubeId: "GnqYT9YGZzQ",
   },
   {
     title: "lowkey",
@@ -108,6 +149,18 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     duration: 175,
   },
   {
+    title: "ANGEL (SLOWED)",
+    artist: "GERXMVP",
+    album: "ANGEL - EP",
+    genre: "Electronic / Chill Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 153,
+    coverUrl: ANGEL_EP_ART,
+    youtubeId: "62mkT7mQl8U",
+  },
+  {
     title: "BIRDS OF A FEATHER",
     artist: "Billie Eilish",
     album: "HIT ME HARD AND SOFT",
@@ -138,6 +191,17 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     duration: 219,
   },
   {
+    title: "Sigilkrush",
+    artist: "GERXMVP",
+    album: "Sigilkrush - EP",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 139,
+    coverUrl: SIGILKRUSH_EP_ART,
+  },
+  {
     title: "Leave The Door Open",
     artist: "Bruno Mars, Anderson .Paak, Silk Sonic",
     album: "An Evening with Silk Sonic",
@@ -166,6 +230,17 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     regionTag: "Global",
     moodCategory: "Nge-Beat / Workout",
     duration: 230,
+  },
+  {
+    title: "VORTEXX",
+    artist: "GERXMVP",
+    album: "VORTEXX - EP",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 171,
+    coverUrl: VORTEXX_EP_ART,
   },
   {
     title: "Kill Bill",
@@ -218,6 +293,17 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     duration: 215,
   },
   {
+    title: "Amnesia",
+    artist: "SAY3AM & GERXMVP",
+    album: "Amnesia - EP",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 145,
+    coverUrl: AMNESIA_EP_ART,
+  },
+  {
     title: "24K Magic",
     artist: "Bruno Mars",
     album: "24K Magic",
@@ -257,6 +343,236 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     moodCategory: "Indo Santai",
     duration: 182,
   },
+  {
+    title: "Kenangan Manis",
+    artist: "Pamungkas",
+    album: "Walk the Talk",
+    genre: "Indonesian Indie Pop",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 208,
+  },
+  {
+    title: "Pink + White",
+    artist: "Frank Ocean",
+    album: "Blonde",
+    genre: "Alternative R&B",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 184,
+  },
+  {
+    title: "Best Part",
+    artist: "Daniel Caesar & H.E.R.",
+    album: "Freudian",
+    genre: "R&B / Soul",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 209,
+  },
+  {
+    title: "LIMBO",
+    artist: "keshi",
+    album: "GABRIEL",
+    genre: "Lo-Fi R&B",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 212,
+  },
+  {
+    title: "Glimpse of Us",
+    artist: "Joji",
+    album: "SMITHEREENS",
+    genre: "Pop Ballad",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 233,
+  },
+  {
+    title: "back to friends",
+    artist: "sombr",
+    album: "back to friends",
+    genre: "Indie Pop / Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 199,
+  },
+  {
+    title: "Dark Red",
+    artist: "Steve Lacy",
+    album: "Steve Lacy's Demo",
+    genre: "Indie R&B",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 173,
+  },
+  {
+    title: "Hotline Bling",
+    artist: "Drake",
+    album: "Views",
+    genre: "Hip-Hop / R&B",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Hip-Hop",
+    duration: 267,
+  },
+  {
+    title: "Save Your Tears",
+    artist: "The Weeknd",
+    album: "After Hours",
+    genre: "Synth-Pop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 215,
+  },
+  {
+    title: "Rumah Ke Rumah",
+    artist: "Hindia",
+    album: "Menari dengan Bayangan",
+    genre: "Indonesian Indie",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 277,
+  },
+  {
+    title: "Tukar Jiwa",
+    artist: "Tulus",
+    album: "Monokrom",
+    genre: "Indonesian Pop",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 229,
+  },
+  {
+    title: "Bertaut",
+    artist: "Nadin Amizah",
+    album: "Selamat Ulang Tahun",
+    genre: "Indonesian Folk",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 315,
+  },
+  {
+    title: "Zona Nyaman",
+    artist: "Fourtwnty",
+    album: "Lelaku",
+    genre: "Indonesian Indie Folk",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 256,
+  },
+  {
+    title: "Rehat",
+    artist: "Kunto Aji",
+    album: "Mantra Mantra",
+    genre: "Indonesian Indie",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 334,
+  },
+  {
+    title: "Sempurna",
+    artist: "Andra & The Backbone",
+    album: "Andra and The Backbone",
+    genre: "Indonesian Pop Rock",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 268,
+  },
+  {
+    title: "Komang",
+    artist: "Raim Laode",
+    album: "Komang",
+    genre: "Indonesian Pop",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 222,
+  },
+  {
+    title: "Gala Bunga Matahari",
+    artist: "Sal Priadi",
+    album: "MARKERS AND SUCH PENS FLASHDISKS",
+    genre: "Indonesian Pop",
+    country: "id",
+    regionTag: "Indonesia",
+    moodCategory: "Indo Santai",
+    duration: 210,
+  },
+  {
+    title: "goosebumps",
+    artist: "Travis Scott",
+    album: "Birds in the Trap Sing McKnight",
+    genre: "Hip-Hop / Trap",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Hip-Hop",
+    duration: 243,
+  },
+  {
+    title: "Sunflower",
+    artist: "Post Malone & Swae Lee",
+    album: "Spider-Man: Into the Spider-Verse",
+    genre: "Hip-Hop / Pop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Hip-Hop",
+    duration: 158,
+  },
+  {
+    title: "Get Lucky",
+    artist: "Daft Punk, Pharrell Williams & Nile Rodgers",
+    album: "Random Access Memories",
+    genre: "Nu-Disco / Electronic",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 248,
+  },
+  {
+    title: "Don't Start Now",
+    artist: "Dua Lipa",
+    album: "Future Nostalgia",
+    genre: "Dance Pop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 183,
+  },
+  {
+    title: "Viva La Vida",
+    artist: "Coldplay",
+    album: "Viva la Vida or Death and All His Friends",
+    genre: "Alternative Rock / Pop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 242,
+  },
+  {
+    title: "Heartbreak Anniversary",
+    artist: "Giveon",
+    album: "TAKE TIME",
+    genre: "R&B / Soul",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 198,
+  },
 ];
 
 export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.map(
@@ -267,10 +583,11 @@ export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.ma
     artist: seed.artist,
     album: seed.album,
     genre: seed.genre,
-    coverUrl: "",
+    coverUrl: seed.coverUrl || "",
     country: seed.country,
     regionTag: seed.regionTag,
     moodCategory: seed.moodCategory,
     duration: seed.duration,
+    youtubeId: seed.youtubeId,
   })
 );

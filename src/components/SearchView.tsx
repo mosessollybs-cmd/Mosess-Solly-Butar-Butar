@@ -61,7 +61,7 @@ const GENRE_TILES: GenreTile[] = [
   },
   {
     id: "workout",
-    label: "Nge-Beat / Lari",
+    label: "Phonk & Nge-Beat",
     category: "Nge-Beat / Workout",
     bgColor: "#0D7377", // Teal
     fallbackArt: moodBeatPulse,
@@ -77,6 +77,7 @@ const GENRE_TILES: GenreTile[] = [
 
 interface SearchViewProps {
   topHitsOriginal: ChartTrack[];
+  initialShowcaseTracks: Track[];
   localTracks: Track[];
   playlists: Playlist[];
   hiddenTrackIds: Set<string>;
@@ -87,8 +88,11 @@ interface SearchViewProps {
   searchQuery: string;
   searchResults: Track[];
   isSearchingOnline: boolean;
+  isLoadingMoreSearch: boolean;
+  hasMoreSearchResults: boolean;
   onSearchQueryChange: (q: string) => void;
   onSubmitSearch: (q: string) => void;
+  onLoadMoreSearch: () => void;
   onClearSearch: () => void;
   onPlayUrl: (url: string) => Promise<void>;
   onImportFiles: (files: FileList | File[]) => void;
@@ -102,6 +106,7 @@ interface SearchViewProps {
 
 const SearchViewInner: React.FC<SearchViewProps> = ({
   topHitsOriginal,
+  initialShowcaseTracks,
   localTracks,
   playlists,
   hiddenTrackIds,
@@ -112,8 +117,11 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   searchQuery,
   searchResults,
   isSearchingOnline,
+  isLoadingMoreSearch,
+  hasMoreSearchResults,
   onSearchQueryChange,
   onSubmitSearch,
+  onLoadMoreSearch,
   onClearSearch,
   onPlayUrl,
   onImportFiles,
@@ -172,11 +180,21 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   const hasQuery = searchQuery.trim().length > 0;
 
   const visibleSearchResults = useMemo(() => {
+    if (!hasQuery) return [];
     const live = searchResults.filter((t) => !hiddenTrackIds.has(t.id));
-    if (live.length > 0) return live;
-    if (isSearchingOnline) return matchingCuratedTracks;
-    return [];
-  }, [searchResults, hiddenTrackIds, isSearchingOnline, matchingCuratedTracks]);
+    const merged: Track[] = [];
+    const seen = new Set<string>();
+    for (const item of [...matchingCuratedTracks, ...live]) {
+      const key = `${item.title.toLowerCase().replace(/[^a-z0-9]/g, "")}__${item.artist
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")}`;
+      if (seen.has(item.id) || seen.has(key)) continue;
+      seen.add(item.id);
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged;
+  }, [hasQuery, searchResults, hiddenTrackIds, matchingCuratedTracks]);
 
   const handleFolderPick = async () => {
     const win = window as unknown as {
@@ -406,7 +424,8 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white">
-                  Hasil Pencarian ({visibleSearchResults.length})
+                  Hasil Pencarian Global ({visibleSearchResults.length}
+                  {isSearchingOnline ? "+" : ""})
                 </h2>
                 <button
                   type="button"
@@ -416,24 +435,46 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                   Tutup
                 </button>
               </div>
-              {visibleSearchResults.map((track) => (
-                <MemoTrackRow
-                  key={`sr_on_${track.id}`}
-                  track={track}
-                  isActive={track.id === currentTrackId}
-                  isFavorite={favoriteTrackIds.has(track.id)}
-                  isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
-                  isDownloading={downloadingTrackId === track.id}
-                  allowHide
-                  playlists={playlists}
-                  onPlay={(t) => onPlayTrack(t, undefined, { smartRadio: true })}
-                  onToggleFavorite={onToggleFavorite}
-                  onAddToQueue={onAddToQueue}
-                  onSaveOffline={onSaveOffline}
-                  onHideTrack={onHideTrack}
-                  onAddTrackToPlaylist={onAddTrackToPlaylist}
-                />
-              ))}
+              <div className="space-y-0.5">
+                {visibleSearchResults.map((track) => (
+                  <MemoTrackRow
+                    key={`sr_on_${track.id}`}
+                    track={track}
+                    isActive={track.id === currentTrackId}
+                    isFavorite={favoriteTrackIds.has(track.id)}
+                    isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                    isDownloading={downloadingTrackId === track.id}
+                    allowHide
+                    playlists={playlists}
+                    onPlay={(t) => onPlayTrack(t, undefined, { smartRadio: true })}
+                    onToggleFavorite={onToggleFavorite}
+                    onAddToQueue={onAddToQueue}
+                    onSaveOffline={onSaveOffline}
+                    onHideTrack={onHideTrack}
+                    onAddTrackToPlaylist={onAddTrackToPlaylist}
+                  />
+                ))}
+              </div>
+
+              {hasMoreSearchResults && (
+                <div className="flex justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={onLoadMoreSearch}
+                    disabled={isLoadingMoreSearch}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#242424] px-5 py-2 text-xs font-bold text-white hover:bg-[#1DB954] hover:text-[#121212] transition-colors disabled:opacity-60"
+                  >
+                    {isLoadingMoreSearch ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Memuat lebih banyak hasil...</span>
+                      </>
+                    ) : (
+                      <span>Muat Lebih Banyak Hasil</span>
+                    )}
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </div>
@@ -481,42 +522,89 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
           </div>
         </section>
       ) : (
-        <section className="space-y-3">
-          <h2 className="text-base font-extrabold text-white">
-            Jelajahi Genre &amp; Suasana
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-            {GENRE_TILES.map((tile) => {
-              const matchingArt =
-                curatedTracks.find(
-                  (t) => tile.category === "Semua" || t.moodCategory === tile.category
-                )?.coverUrl || tile.fallbackArt;
-              return (
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <h2 className="text-base font-extrabold text-white">
+              Jelajahi Genre &amp; Suasana
+            </h2>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {GENRE_TILES.map((tile) => {
+                const matchingArt =
+                  curatedTracks.find(
+                    (t) => tile.category === "Semua" || t.moodCategory === tile.category
+                  )?.coverUrl || tile.fallbackArt;
+                return (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onClick={() => setSelectedGenre(tile)}
+                    style={{ backgroundColor: tile.bgColor }}
+                    className="relative h-24 sm:h-28 overflow-hidden rounded-xl p-3.5 text-left transition-transform active:scale-[0.98]"
+                  >
+                    <span className="relative z-10 block max-w-[70%] text-sm sm:text-base font-extrabold leading-tight text-white">
+                      {tile.label}
+                    </span>
+                    <img
+                      src={matchingArt}
+                      alt={tile.label}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = tile.fallbackArt;
+                      }}
+                      className="pointer-events-none absolute -bottom-2 -right-3 h-16 w-16 sm:h-20 sm:w-20 rotate-[25deg] rounded-md object-cover shadow-xl"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Immediate ANGEL GERXMVP & Global Showcase on Search Open */}
+          {initialShowcaseTracks.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-white">
+                  ANGEL GERXMVP &amp; Trending Dunia
+                </h2>
                 <button
-                  key={tile.id}
                   type="button"
-                  onClick={() => setSelectedGenre(tile)}
-                  style={{ backgroundColor: tile.bgColor }}
-                  className="relative h-24 sm:h-28 overflow-hidden rounded-xl p-3.5 text-left transition-transform active:scale-[0.98]"
+                  onClick={() => {
+                    onSearchQueryChange("GERXMVP");
+                    onSubmitSearch("GERXMVP");
+                  }}
+                  className="text-xs font-bold text-[#1ED760] hover:underline"
                 >
-                  <span className="relative z-10 block max-w-[70%] text-sm sm:text-base font-extrabold leading-tight text-white">
-                    {tile.label}
-                  </span>
-                  <img
-                    src={matchingArt}
-                    alt={tile.label}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = tile.fallbackArt;
-                    }}
-                    className="pointer-events-none absolute -bottom-2 -right-3 h-16 w-16 sm:h-20 sm:w-20 rotate-[25deg] rounded-md object-cover shadow-xl"
-                  />
+                  Cari semua GERXMVP
                 </button>
-              );
-            })}
-          </div>
-        </section>
+              </div>
+              <div className="space-y-0.5">
+                {initialShowcaseTracks
+                  .filter((t) => !hiddenTrackIds.has(t.id))
+                  .slice(0, 16)
+                  .map((track, idx) => (
+                    <MemoTrackRow
+                      key={`sc_${track.id}`}
+                      track={track}
+                      rank={idx + 1}
+                      isActive={track.id === currentTrackId}
+                      isFavorite={favoriteTrackIds.has(track.id)}
+                      isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                      isDownloading={downloadingTrackId === track.id}
+                      allowHide
+                      playlists={playlists}
+                      onPlay={(t) => onPlayTrack(t, undefined, { smartRadio: true })}
+                      onToggleFavorite={onToggleFavorite}
+                      onAddToQueue={onAddToQueue}
+                      onSaveOffline={onSaveOffline}
+                      onHideTrack={onHideTrack}
+                      onAddTrackToPlaylist={onAddTrackToPlaylist}
+                    />
+                  ))}
+              </div>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

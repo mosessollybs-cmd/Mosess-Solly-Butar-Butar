@@ -1,7 +1,19 @@
 import React, { memo, useMemo, useState } from "react";
-import { Disc3, Globe, Heart, Library, Play, RotateCcw, Sliders, Sparkles } from "lucide-react";
+import {
+  Disc3,
+  Globe,
+  Heart,
+  Library,
+  Loader2,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+} from "lucide-react";
 import type {
   ChartTrack,
+  DynamicGenreFeedKey,
   Playlist,
   RecentPlayEntry,
   Track,
@@ -19,6 +31,7 @@ export function chartItemToTrack(item: ChartTrack): Track {
   const hdCover = upgradeArtworkToHD(item.coverUrl) || DEFAULT_COVER_IMAGE;
   return {
     id: item.id,
+    youtubeId: item.youtubeId,
     title: item.title,
     artist: item.artist,
     album: item.album,
@@ -37,6 +50,16 @@ export function chartItemToTrack(item: ChartTrack): Track {
 
 type HomeFilter = "Semua" | "Musik" | "Lagu Offline" | "Hits Populer";
 
+const DYNAMIC_GENRE_TABS: Array<{ key: DynamicGenreFeedKey; label: string }> = [
+  { key: "all", label: "Semua Genre" },
+  { key: "indo-hits", label: "Hits Indonesia" },
+  { key: "indo-indie", label: "Indo Indie & Galau" },
+  { key: "global-pop-rnb", label: "Pop & R&B Global" },
+  { key: "phonk-electronic", label: "Phonk & Electronic" },
+  { key: "chill-night", label: "Chill & Night Drive" },
+  { key: "angel-gerxmvp", label: "ANGEL GERXMVP" },
+];
+
 interface HomeViewProps {
   profile: UserProfile;
   onOpenProfileDrawer: () => void;
@@ -46,6 +69,13 @@ interface HomeViewProps {
   liveGlobalCharts: ChartTrack[];
   liveIdCharts: ChartTrack[];
   isLoadingCharts: boolean;
+  activeGenreFeed: DynamicGenreFeedKey;
+  dynamicFeedTracks: Track[];
+  isLoadingDynamicFeed: boolean;
+  hasMoreDynamicFeed: boolean;
+  onSelectGenreFeed: (feed: DynamicGenreFeedKey) => void;
+  onRefreshDynamicFeed: () => void;
+  onLoadMoreDynamicFeed: () => void;
   localTracks: Track[];
   savedTracks: Track[];
   playlists: Playlist[];
@@ -73,6 +103,13 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   liveGlobalCharts,
   liveIdCharts,
   isLoadingCharts,
+  activeGenreFeed,
+  dynamicFeedTracks,
+  isLoadingDynamicFeed,
+  hasMoreDynamicFeed,
+  onSelectGenreFeed,
+  onRefreshDynamicFeed,
+  onLoadMoreDynamicFeed,
   localTracks,
   savedTracks,
   playlists,
@@ -94,7 +131,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   const [activeMoodHint, setActiveMoodHint] = useState<string | null>(null);
 
   const isCleanOfficial = (title: string, artist: string) =>
-    !/gerxmvp|sped\s*up|slowed|reverb|nightcore|ai\s*cover/i.test(`${title} ${artist}`);
+    !/ai\s*cover|name\s*that\s*tune|ringtone/i.test(`${title} ${artist}`);
 
   const curatedTracks = useMemo(
     () =>
@@ -105,7 +142,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   );
 
   const liveReleaseTracks = useMemo(() => {
-    // Always lead with verified Official Original Studio Hits first, then append clean chart hits
+    // Lead with Official Original + ANGEL GERXMVP curated hits, then append clean live chart hits
     const curatedKeys = new Set(
       curatedTracks.map((t) => `${t.title.toLowerCase()}__${t.artist.toLowerCase()}`)
     );
@@ -117,7 +154,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
           !curatedKeys.has(`${c.title.toLowerCase()}__${c.artist.toLowerCase()}`)
       )
       .map(chartItemToTrack);
-    return [...curatedTracks.slice(0, 8), ...extraCharts.slice(0, 4)];
+    return [...curatedTracks.slice(0, 10), ...extraCharts.slice(0, 6)];
   }, [liveGlobalCharts, liveIdCharts, curatedTracks, hiddenTrackIds]);
 
   const popBaratTracks = useMemo(
@@ -227,18 +264,20 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   );
 
   const visibleReleaseList = useMemo(() => {
-    if (filter === "Lagu Offline") return localTracks.slice(0, 10);
-    if (filter === "Hits Populer") return curatedTracks.slice(0, 10);
-    return liveReleaseTracks.slice(0, 8);
-  }, [filter, localTracks, curatedTracks, liveReleaseTracks]);
+    if (filter === "Lagu Offline") return localTracks;
+    if (filter === "Hits Populer") return curatedTracks.slice(0, 24);
+    const filteredDynamic = dynamicFeedTracks.filter((t) => !hiddenTrackIds.has(t.id));
+    if (filteredDynamic.length > 0) return filteredDynamic;
+    return liveReleaseTracks;
+  }, [filter, localTracks, curatedTracks, dynamicFeedTracks, hiddenTrackIds, liveReleaseTracks]);
 
   const recommendedList = useMemo(() => {
-    if (filter === "Lagu Offline") return localTracks.slice(10, 20);
+    if (filter === "Lagu Offline") return localTracks.slice(0, 20);
     if (activeMoodHint === "Top Hits Barat") return popBaratTracks;
     if (activeMoodHint === "Indo Santai") return indoSantaiTracks;
     if (activeMoodHint === "Nge-Beat Lari") return ngeBeatTracks;
     if (activeMoodHint === "Lagu Malam") return malamTracks;
-    return curatedTracks.slice(0, 10);
+    return curatedTracks.slice(0, 24);
   }, [
     filter,
     localTracks,
@@ -252,8 +291,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
 
   const recentTracksList = useMemo(() => {
     const history = recentEntries.map((r) => r.track).filter((t) => !hiddenTrackIds.has(t.id));
-    if (history.length > 0) return history.slice(0, 8);
-    return curatedTracks.slice(10, 16);
+    if (history.length > 0) return history.slice(0, 12);
+    return curatedTracks.slice(24, 42);
   }, [recentEntries, hiddenTrackIds, curatedTracks]);
 
   const FILTERS: HomeFilter[] = ["Semua", "Musik", "Lagu Offline", "Hits Populer"];
@@ -414,13 +453,31 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* Section 1: Rilis Terbaru & Populer */}
-      <section className="space-y-2.5">
+      {/* Section 1: Eksplorasi Katalog Tanpa Batas & Genre Dinamis */}
+      <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-extrabold tracking-tight text-white">
-            {filter === "Lagu Offline" ? "Musik Offline di Perangkat" : "Rilis Terbaru & Populer"}
+            {filter === "Lagu Offline"
+              ? "Musik Offline di Perangkat"
+              : filter === "Hits Populer"
+                ? "Hits Populer Pilihan"
+                : "Jelajahi Katalog Tanpa Batas"}
           </h2>
           <div className="flex items-center gap-2 shrink-0">
+            {filter !== "Lagu Offline" && filter !== "Hits Populer" && (
+              <button
+                type="button"
+                onClick={onRefreshDynamicFeed}
+                disabled={isLoadingDynamicFeed}
+                title="Segarkan daftar lagu"
+                className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1 text-[11px] font-semibold text-neutral-200 hover:bg-[#303030] hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${isLoadingDynamicFeed ? "animate-spin text-[#1ED760]" : ""}`}
+                />
+                <span>Segarkan</span>
+              </button>
+            )}
             {visibleReleaseList.length > 0 && (
               <button
                 type="button"
@@ -444,9 +501,32 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
           </div>
         </div>
 
-        {isLoadingCharts && visibleReleaseList.length === 0 ? (
+        {/* Dynamic Genre Feed Selector Tabs */}
+        {filter !== "Lagu Offline" && filter !== "Hits Populer" && (
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5">
+            {DYNAMIC_GENRE_TABS.map((tab) => {
+              const active = activeGenreFeed === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => onSelectGenreFeed(tab.key)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? "bg-[#1ED760]/20 text-[#1ED760] border border-[#1DB954]/50"
+                      : "bg-[#181818] text-neutral-300 border border-white/5 hover:bg-[#242424] hover:text-white"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {(isLoadingCharts || isLoadingDynamicFeed) && visibleReleaseList.length === 0 ? (
           <div className="space-y-2">
-            {[0, 1, 2, 3].map((i) => (
+            {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="h-14 rounded-lg bg-[#181818]" />
             ))}
           </div>
@@ -460,31 +540,53 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             <p className="mt-1 text-xs text-neutral-400">
               {filter === "Lagu Offline"
                 ? "Buka tab Koleksi Kamu atau Cari untuk menambahkan file .mp3, .m4a, atau .flac."
-                : "Periksa koneksi internet atau coba pilih tab Lagu Offline."}
+                : "Periksa koneksi internet atau coba pilih genre lain."}
             </p>
           </div>
         ) : (
-          <div className="space-y-0.5">
-            {visibleReleaseList.map((track, idx) => (
-              <MemoTrackRow
-                key={`rel_${track.id}`}
-                track={track}
-                rank={idx + 1}
-                isActive={track.id === currentTrackId}
-                isFavorite={favoriteTrackIds.has(track.id)}
-                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
-                isDownloading={downloadingTrackId === track.id}
-                allowHide={track.sourceType !== "local"}
-                canDeleteLocal={track.sourceType === "local"}
-                playlists={playlists}
-                onPlay={(t) => onPlayTrack(t, visibleReleaseList)}
-                onToggleFavorite={onToggleFavorite}
-                onAddToQueue={onAddToQueue}
-                onSaveOffline={onSaveOffline}
-                onHideTrack={onHideTrack}
-                onAddTrackToPlaylist={onAddTrackToPlaylist}
-              />
-            ))}
+          <div className="space-y-2">
+            <div className="space-y-0.5">
+              {visibleReleaseList.map((track, idx) => (
+                <MemoTrackRow
+                  key={`rel_${track.id}`}
+                  track={track}
+                  rank={idx + 1}
+                  isActive={track.id === currentTrackId}
+                  isFavorite={favoriteTrackIds.has(track.id)}
+                  isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                  isDownloading={downloadingTrackId === track.id}
+                  allowHide={track.sourceType !== "local"}
+                  canDeleteLocal={track.sourceType === "local"}
+                  playlists={playlists}
+                  onPlay={(t) => onPlayTrack(t, visibleReleaseList)}
+                  onToggleFavorite={onToggleFavorite}
+                  onAddToQueue={onAddToQueue}
+                  onSaveOffline={onSaveOffline}
+                  onHideTrack={onHideTrack}
+                  onAddTrackToPlaylist={onAddTrackToPlaylist}
+                />
+              ))}
+            </div>
+
+            {filter !== "Lagu Offline" && filter !== "Hits Populer" && hasMoreDynamicFeed && (
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={onLoadMoreDynamicFeed}
+                  disabled={isLoadingDynamicFeed}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#242424] px-5 py-2 text-xs font-bold text-white hover:bg-[#1DB954] hover:text-[#121212] transition-colors disabled:opacity-60"
+                >
+                  {isLoadingDynamicFeed ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Memuat lebih banyak lagu...</span>
+                    </>
+                  ) : (
+                    <span>Muat Lebih Banyak ({visibleReleaseList.length} lagu dimuat)</span>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

@@ -144,7 +144,7 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
           onClick={() => onToggleFavorite(track)}
           aria-label={isFavorite ? "Hapus dari Lagu yang Disukai" : "Sukai lagu"}
           title={isFavorite ? "Tersimpan di Lagu yang Disukai" : "Sukai lagu"}
-          className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-300 hover:text-white transition-colors"
+          className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-neutral-300 hover:text-white transition-colors"
         >
           {isFavorite ? (
             <CheckCircle2 className="h-5 w-5 fill-[#1DB954] text-[#121212]" />
@@ -155,9 +155,19 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
 
         <button
           type="button"
+          onClick={() => onAddToQueue(track)}
+          aria-label="Tambahkan ke Antrean"
+          title="Tambahkan ke Antrean"
+          className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-[#1ED760] transition-colors"
+        >
+          <ListPlus className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Opsi lagu lainnya"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
+          className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white transition-colors"
         >
           <MoreVertical className="h-4 w-4" />
         </button>

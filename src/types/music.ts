@@ -9,6 +9,15 @@ export type OnlineGenreCategory =
 
 export type OnlineGenreFilter = "Semua Hits" | OnlineGenreCategory;
 
+export type DynamicGenreFeedKey =
+  | "all"
+  | "indo-hits"
+  | "indo-indie"
+  | "global-pop-rnb"
+  | "phonk-electronic"
+  | "chill-night"
+  | "angel-gerxmvp";
+
 export interface Track {
   id: string;
   externalId?: string;
@@ -83,6 +92,7 @@ export interface ChartTrack {
   moodCategory?: OnlineGenreCategory;
   duration?: number;
   streamUrl?: string;
+  youtubeId?: string;
 }
 
 export interface AIOnlineRecommendation {

@@ -173,7 +173,7 @@ async function fetchChartMetadata(country: "us" | "id", limit = 20): Promise<Nor
         moodCategory: inferMoodCategoryFromGenre(genre, country),
       };
     })
-    .filter((item) => !/gerxmvp|sped\s*up|slowed|reverb|nightcore|ai\s*cover/i.test(`${item.title} ${item.artist}`));
+    .filter((item) => !/ai\s*cover/i.test(`${item.title} ${item.artist}`));
 }
 
 function parseYouTubeDuration(text: string): number {
@@ -1064,7 +1064,10 @@ Tugasmu:
   } else {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

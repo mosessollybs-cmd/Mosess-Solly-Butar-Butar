@@ -232,7 +232,7 @@ export function getProfileListeningStats(profileId: string): ProfileListeningSta
     const cleanedRecent = (Array.isArray(parsed?.recentTracks) ? parsed.recentTracks : []).filter(
       (entry) =>
         entry?.track &&
-        !/gerxmvp|sped\s*up|slowed|reverb|nightcore/i.test(
+        !/ai\s*cover|ringtone|name\s*that\s*tune/i.test(
           `${entry.track.title} ${entry.track.artist}`
         )
     );

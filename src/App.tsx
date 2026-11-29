@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import type {
   ChartTrack,
+  DynamicGenreFeedKey,
   Playlist,
   ProfileListeningStats,
   Track,
@@ -48,6 +49,10 @@ import {
   importAudioFiles,
 } from "./services/trackImporter";
 import {
+  curatedChartToTrack,
+  deduplicateTracks,
+  discoverDynamicFeed,
+  fetchAngelAndTrendingShowcase,
   fetchHomePopularTracks,
   searchFullTracks,
 } from "./services/musicApi";
@@ -192,21 +197,40 @@ export default function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [hiddenTrackIds, setHiddenTrackIds] = useState<Set<string>>(new Set());
 
-  // Populated in real-time from public iTunes Search API when online (falls back offline only)
-  const [topHitsOriginal, setTopHitsOriginal] = useState<ChartTrack[]>(() =>
-    navigator.onLine ? [] : INITIAL_TOP_HITS_CHART
+  // Start immediately with the curated catalog (including ANGEL GERXMVP), then enrich live HD art & unlimited feeds
+  const [topHitsOriginal, setTopHitsOriginal] = useState<ChartTrack[]>(
+    INITIAL_TOP_HITS_CHART
   );
   const [liveGlobalCharts, setLiveGlobalCharts] = useState<ChartTrack[]>([]);
   const [liveIdCharts, setLiveIdCharts] = useState<ChartTrack[]>([]);
-  const [isLoadingCharts, setIsLoadingCharts] = useState<boolean>(navigator.onLine);
+  const [isLoadingCharts, setIsLoadingCharts] = useState<boolean>(false);
+
+  const [activeGenreFeed, setActiveGenreFeed] = useState<DynamicGenreFeedKey>("all");
+  const [dynamicFeedTracks, setDynamicFeedTracks] = useState<Track[]>(() =>
+    INITIAL_TOP_HITS_CHART.slice(0, 28).map(curatedChartToTrack)
+  );
+  const [dynamicFeedPage, setDynamicFeedPage] = useState<number>(0);
+  const [isLoadingDynamicFeed, setIsLoadingDynamicFeed] = useState<boolean>(false);
+  const [hasMoreDynamicFeed, setHasMoreDynamicFeed] = useState<boolean>(true);
+
+  const [initialShowcaseTracks, setInitialShowcaseTracks] = useState<Track[]>(() =>
+    INITIAL_TOP_HITS_CHART.filter((item) =>
+      /gerxmvp|say3am/i.test(`${item.title} ${item.artist}`)
+    ).map(curatedChartToTrack)
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[]>([]);
+  const [searchPage, setSearchPage] = useState<number>(0);
   const [isSearchingOnline, setIsSearchingOnline] = useState(false);
+  const [isLoadingMoreSearch, setIsLoadingMoreSearch] = useState(false);
+  const [hasMoreSearchResults, setHasMoreSearchResults] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>(() =>
     loadRecentSearches(activeProfile?.id)
   );
   const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
+
+  const dynamicFeedAbortRef = useRef<AbortController | null>(null);
 
   const [importProgress, setImportProgress] = useState<{
     current: number;
@@ -364,6 +388,77 @@ export default function App() {
     };
   }, [activeProfile, isOnline]);
 
+  // Hydrate Unlimited Dynamic Feed & ANGEL GERXMVP Showcase on startup / online restore
+  const loadDynamicGenrePage = useCallback(
+    async (feedKey: DynamicGenreFeedKey, page: number, append: boolean) => {
+      if (!isOnline) {
+        setHasMoreDynamicFeed(false);
+        return;
+      }
+      if (dynamicFeedAbortRef.current) {
+        dynamicFeedAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      dynamicFeedAbortRef.current = controller;
+
+      setIsLoadingDynamicFeed(true);
+      try {
+        const { tracks, hasMore } = await discoverDynamicFeed(
+          feedKey,
+          page,
+          28,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        setDynamicFeedPage(page);
+        setHasMoreDynamicFeed(hasMore);
+        setDynamicFeedTracks((prev) =>
+          append ? deduplicateTracks([...prev, ...tracks], 500) : tracks
+        );
+      } catch {
+        // retain existing tracks cleanly
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingDynamicFeed(false);
+        }
+      }
+    },
+    [isOnline]
+  );
+
+  useEffect(() => {
+    if (!activeProfile) return;
+    void loadDynamicGenrePage(activeGenreFeed, 0, false);
+
+    if (isOnline) {
+      const ctrl = new AbortController();
+      fetchAngelAndTrendingShowcase(ctrl.signal)
+        .then((tracks) => {
+          if (!ctrl.signal.aborted && tracks.length > 0) {
+            setInitialShowcaseTracks(tracks);
+          }
+        })
+        .catch(() => {});
+      return () => ctrl.abort();
+    }
+  }, [activeProfile, isOnline, activeGenreFeed, loadDynamicGenrePage]);
+
+  const handleSelectGenreFeed = useCallback((feed: DynamicGenreFeedKey) => {
+    setActiveGenreFeed(feed);
+    setDynamicFeedPage(0);
+    setHasMoreDynamicFeed(true);
+  }, []);
+
+  const handleRefreshDynamicFeed = useCallback(() => {
+    const nextSeedPage = (dynamicFeedPage + 1) % 12;
+    void loadDynamicGenrePage(activeGenreFeed, nextSeedPage, false);
+  }, [activeGenreFeed, dynamicFeedPage, loadDynamicGenrePage]);
+
+  const handleLoadMoreDynamicFeed = useCallback(() => {
+    if (isLoadingDynamicFeed) return;
+    void loadDynamicGenrePage(activeGenreFeed, dynamicFeedPage + 1, true);
+  }, [activeGenreFeed, dynamicFeedPage, isLoadingDynamicFeed, loadDynamicGenrePage]);
+
   const favoriteTrackIds = useMemo(
     () => new Set(savedTracks.map((t) => t.id)),
     [savedTracks]
@@ -379,13 +474,24 @@ export default function App() {
     for (const t of localTracks) seen.set(t.id, t);
     for (const t of savedTracks) if (!seen.has(t.id)) seen.set(t.id, t);
     for (const t of searchResults) if (!seen.has(t.id)) seen.set(t.id, t);
+    for (const t of dynamicFeedTracks) if (!seen.has(t.id)) seen.set(t.id, t);
+    for (const t of initialShowcaseTracks) if (!seen.has(t.id)) seen.set(t.id, t);
     for (const c of [...topHitsOriginal, ...liveGlobalCharts, ...liveIdCharts]) {
       if (!seen.has(c.id)) seen.set(c.id, chartItemToTrack(c));
     }
     return Array.from(seen.values());
-  }, [localTracks, savedTracks, searchResults, topHitsOriginal, liveGlobalCharts, liveIdCharts]);
+  }, [
+    localTracks,
+    savedTracks,
+    searchResults,
+    dynamicFeedTracks,
+    initialShowcaseTracks,
+    topHitsOriginal,
+    liveGlobalCharts,
+    liveIdCharts,
+  ]);
 
-  // Zero-delay instant client-side matches across local + curated + saved tracks
+  // Zero-delay instant client-side matches across local + curated + dynamic + saved tracks
   const instantSearchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [] as Track[];
@@ -395,9 +501,10 @@ export default function App() {
           !hiddenTrackIds.has(t.id) &&
           (t.title.toLowerCase().includes(q) ||
             t.artist.toLowerCase().includes(q) ||
-            t.album.toLowerCase().includes(q))
+            t.album.toLowerCase().includes(q) ||
+            (t.genre && t.genre.toLowerCase().includes(q)))
       )
-      .slice(0, 6);
+      .slice(0, 14);
   }, [allKnownTracks, hiddenTrackIds, searchQuery]);
 
   const executeLiveOnlineSearch = useCallback(
@@ -406,6 +513,8 @@ export default function App() {
       if (!q) {
         if (searchAbortRef.current) searchAbortRef.current.abort();
         setSearchResults([]);
+        setSearchPage(0);
+        setHasMoreSearchResults(false);
         setIsSearchingOnline(false);
         return;
       }
@@ -424,10 +533,12 @@ export default function App() {
       searchAbortRef.current = controller;
 
       setIsSearchingOnline(true);
+      setSearchPage(0);
       try {
-        const tracks = await searchFullTracks(q, 25, controller.signal);
+        const tracks = await searchFullTracks(q, 65, controller.signal, 0);
         if (controller.signal.aborted) return;
         setSearchResults(tracks);
+        setHasMoreSearchResults(tracks.length >= 15);
       } catch (err) {
         if (controller.signal.aborted) return;
         if (recordRecent) {
@@ -442,19 +553,42 @@ export default function App() {
     [activeProfile, isOnline, showToast]
   );
 
-  // Live 300ms debounced full-track Search API query (or instant via Enter)
+  const handleLoadMoreSearch = useCallback(async () => {
+    const q = searchQuery.trim();
+    if (!q || !isOnline || isLoadingMoreSearch) return;
+    const nextPage = searchPage + 1;
+    setIsLoadingMoreSearch(true);
+    try {
+      const more = await searchFullTracks(q, 50, undefined, nextPage);
+      setSearchPage(nextPage);
+      if (more.length === 0) {
+        setHasMoreSearchResults(false);
+      } else {
+        setSearchResults((prev) => deduplicateTracks([...prev, ...more], 400));
+        setHasMoreSearchResults(more.length >= 10);
+      }
+    } catch {
+      setHasMoreSearchResults(false);
+    } finally {
+      setIsLoadingMoreSearch(false);
+    }
+  }, [searchQuery, isOnline, isLoadingMoreSearch, searchPage]);
+
+  // Live 250ms debounced full-track multi-API Search query (or instant via Enter)
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
       if (searchAbortRef.current) searchAbortRef.current.abort();
       setSearchResults([]);
+      setSearchPage(0);
+      setHasMoreSearchResults(false);
       setIsSearchingOnline(false);
       return;
     }
     if (q.length < 2 || !isOnline) return;
     const timer = setTimeout(() => {
       void executeLiveOnlineSearch(q, false);
-    }, 300);
+    }, 250);
     return () => clearTimeout(timer);
   }, [searchQuery, isOnline, executeLiveOnlineSearch]);
 
@@ -469,6 +603,8 @@ export default function App() {
     if (searchAbortRef.current) searchAbortRef.current.abort();
     setSearchQuery("");
     setSearchResults([]);
+    setSearchPage(0);
+    setHasMoreSearchResults(false);
     setIsSearchingOnline(false);
   }, []);
 
@@ -829,9 +965,11 @@ export default function App() {
 
   const dropdownOnlineMatches = searchResults
     .filter((t) => !hiddenTrackIds.has(t.id))
-    .slice(0, 6);
-  const dropdownTracks =
-    dropdownOnlineMatches.length > 0 ? dropdownOnlineMatches : instantSearchMatches;
+    .slice(0, 14);
+  const dropdownTracks = deduplicateTracks(
+    [...instantSearchMatches, ...dropdownOnlineMatches],
+    15
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-[#121212] text-white lg:h-screen lg:overflow-hidden lg:bg-black">
@@ -1061,6 +1199,19 @@ export default function App() {
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  addToQueue(tr);
+                                  showToast(`"${tr.title}" ditambahkan ke antrean.`);
+                                }}
+                                aria-label="Tambahkan ke Antrean"
+                                title="Tambahkan ke Antrean"
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-[#1ED760] shrink-0"
+                              >
+                                <ListMusic className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   handleToggleFavorite(tr);
                                 }}
                                 aria-label={liked ? "Hapus dari favorit" : "Sukai lagu"}
@@ -1081,25 +1232,26 @@ export default function App() {
                 ) : (
                   <>
                     <p className="px-2 text-xs font-bold text-white">
-                      Pencarian Terakhir
+                      {recentSearches.length === 0
+                        ? "Rekomendasi ANGEL GERXMVP & Populer"
+                        : "Pencarian Terakhir"}
                     </p>
                     {recentSearches.length === 0 ? (
                       <div className="space-y-1">
-                        {topHitsOriginal.slice(0, 5).map((hit) => {
-                          const tr = chartItemToTrack(hit);
+                        {initialShowcaseTracks.slice(0, 6).map((tr) => {
                           return (
                             <button
-                              key={`sug_${hit.id}`}
+                              key={`sug_${tr.id}`}
                               type="button"
                               onClick={() => {
                                 setDesktopSearchFocused(false);
-                                handlePlayTrack(tr);
+                                handlePlayTrack(tr, undefined, { smartRadio: true });
                               }}
                               className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/10 transition-colors"
                             >
                               <img
-                                src={hit.coverUrl || DEFAULT_COVER_IMAGE}
-                                alt={hit.title}
+                                src={tr.coverUrl || DEFAULT_COVER_IMAGE}
+                                alt={tr.title}
                                 referrerPolicy="no-referrer"
                                 onError={(e) => {
                                   (e.currentTarget as HTMLImageElement).src =
@@ -1109,10 +1261,10 @@ export default function App() {
                               />
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-semibold text-white">
-                                  {hit.title}
+                                  {tr.title}
                                 </p>
                                 <p className="truncate text-xs text-neutral-400">
-                                  Lagu · {hit.artist}
+                                  Lagu · {tr.artist}
                                 </p>
                               </div>
                             </button>
@@ -1421,6 +1573,13 @@ export default function App() {
                 liveGlobalCharts={liveGlobalCharts}
                 liveIdCharts={liveIdCharts}
                 isLoadingCharts={isLoadingCharts}
+                activeGenreFeed={activeGenreFeed}
+                dynamicFeedTracks={dynamicFeedTracks}
+                isLoadingDynamicFeed={isLoadingDynamicFeed}
+                hasMoreDynamicFeed={hasMoreDynamicFeed}
+                onSelectGenreFeed={handleSelectGenreFeed}
+                onRefreshDynamicFeed={handleRefreshDynamicFeed}
+                onLoadMoreDynamicFeed={handleLoadMoreDynamicFeed}
                 localTracks={localTracks}
                 savedTracks={savedTracks}
                 playlists={playlists}
@@ -1443,6 +1602,7 @@ export default function App() {
             {activeTab === "search" && (
               <SearchView
                 topHitsOriginal={topHitsOriginal}
+                initialShowcaseTracks={initialShowcaseTracks}
                 localTracks={localTracks}
                 playlists={playlists}
                 hiddenTrackIds={hiddenTrackIds}
@@ -1453,8 +1613,11 @@ export default function App() {
                 searchQuery={searchQuery}
                 searchResults={searchResults}
                 isSearchingOnline={isSearchingOnline}
+                isLoadingMoreSearch={isLoadingMoreSearch}
+                hasMoreSearchResults={hasMoreSearchResults}
                 onSearchQueryChange={setSearchQuery}
                 onSubmitSearch={handleSubmitSearch}
+                onLoadMoreSearch={handleLoadMoreSearch}
                 onClearSearch={handleClearSearch}
                 onPlayUrl={handlePlayUrl}
                 onImportFiles={handleImportFiles}
