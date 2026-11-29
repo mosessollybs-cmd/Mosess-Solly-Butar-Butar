@@ -30,6 +30,8 @@ import { QueuePanel } from "./QueuePanel";
 import { formatTime } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
 
+import type { AudioPlaybackMode } from "../hooks/useAuraPlayer";
+
 export type FullPlayerPanelTab = "stage" | "lyrics" | "eq" | "queue";
 
 interface FullScreenPlayerModalProps {
@@ -43,6 +45,8 @@ interface FullScreenPlayerModalProps {
   isPlaying: boolean;
   isLoading: boolean;
   isUsingIframe: boolean;
+  audioMode?: AudioPlaybackMode;
+  audioStatusReason?: string | null;
   duration: number;
   settings: AudioSettings;
   sleepRemaining: number | null;
@@ -82,6 +86,8 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   isPlaying,
   isLoading,
   isUsingIframe,
+  audioMode = "stream",
+  audioStatusReason,
   duration,
   settings,
   sleepRemaining,
@@ -392,6 +398,20 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               <p className="mt-0.5 truncate text-sm font-medium text-neutral-300">
                 {track ? track.artist : "AURA SOUND"}
               </p>
+              {track && audioMode === "synth-fallback" && (
+                <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" />
+                  <span className="truncate">
+                    Mode Audio Cadangan Aktif
+                    {audioStatusReason ? ` · ${audioStatusReason}` : ""}
+                  </span>
+                </p>
+              )}
+              {track && audioMode !== "synth-fallback" && audioStatusReason && (
+                <p className="mt-1 truncate text-[11px] font-medium text-[#1ED760]">
+                  {audioStatusReason}
+                </p>
+              )}
             </div>
 
             {track && (

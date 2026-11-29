@@ -16,6 +16,7 @@ import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
 import { getLyrics, saveLyrics } from "../services/db";
 import { getActiveLyricIndex, parseLyrics } from "../services/lrcParser";
 import { fetchLyricsWithVercelFallback } from "./LyricsPanel";
+import type { AudioPlaybackMode } from "../hooks/useAuraPlayer";
 
 export type RightSidebarTab = "now" | "eq" | "queue";
 
@@ -31,6 +32,8 @@ interface DesktopNowPlayingSidebarProps {
   isPlaying: boolean;
   isLoading: boolean;
   isUsingIframe: boolean;
+  audioMode?: AudioPlaybackMode;
+  audioStatusReason?: string | null;
   duration: number;
   settings: AudioSettings;
   analyserRef: React.RefObject<AnalyserNode | null>;
@@ -59,6 +62,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   ambientColor,
   isPlaying,
   isUsingIframe,
+  audioMode = "stream",
+  audioStatusReason,
   duration,
   settings,
   analyserRef,
@@ -286,6 +291,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                 <p className="truncate text-xs font-medium text-neutral-400">
                   {track.artist}
                 </p>
+                {audioMode === "synth-fallback" && (
+                  <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" />
+                    <span className="truncate">
+                      Mode Audio Cadangan{audioStatusReason ? ` · ${audioStatusReason}` : ""}
+                    </span>
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button

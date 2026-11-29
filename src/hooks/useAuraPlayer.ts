@@ -14,6 +14,7 @@ import {
 } from "../services/db";
 import { extractDominantColor } from "../services/colorExtractor";
 import { fetchSmartRadioTracks, resolveFullTrackStream } from "../services/musicApi";
+import { WebAudioFallbackSynth } from "../services/synthFallback";
 
 export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
   Flat: [0, 0, 0, 0, 0],
@@ -23,6 +24,8 @@ export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
 };
 
 export const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
+
+export type AudioPlaybackMode = "stream" | "local" | "youtube" | "synth-fallback";
 
 interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -65,18 +68,12 @@ declare global {
   }
 }
 
-type ActiveEngine = "cors-audio" | "fallback-audio" | "youtube-iframe";
+type ActiveEngine = "cors-audio" | "fallback-audio" | "youtube-iframe" | "synth-fallback";
 
 export interface PlayTrackOptions {
   smartRadio?: boolean;
 }
 
-/**
- * True module-level singleton Web Audio DSP Engine:
- * Prevents duplicate createMediaElementSource InvalidStateError across React StrictMode
- * or re-mounts, and wires ONE shared AudioContext + 5-Band BiquadFilter EQ + BassBoost
- * + Master Gain + Real-Time AnalyserNode for both Audius CORS streams & offline files.
- */
 interface SingletonAudioGraph {
   corsAudio: HTMLAudioElement;
   fallbackAudio: HTMLAudioElement;
@@ -87,6 +84,7 @@ interface SingletonAudioGraph {
   analyser: AnalyserNode | null;
   gainNode: GainNode | null;
   currentObjectUrl: string | null;
+  synth: WebAudioFallbackSynth;
 }
 
 let singletonGraph: SingletonAudioGraph | null = null;
@@ -110,6 +108,7 @@ function getSingletonGraph(): SingletonAudioGraph {
       analyser: null,
       gainNode: null,
       currentObjectUrl: null,
+      synth: new WebAudioFallbackSynth(),
     };
   }
   return singletonGraph;
@@ -223,6 +222,8 @@ export function useAuraPlayer(
   const [duration, setDuration] = useState(0);
   const [isLoadingTrack, setIsLoadingTrack] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [audioMode, setAudioMode] = useState<AudioPlaybackMode>("stream");
+  const [audioStatusReason, setAudioStatusReason] = useState<string | null>(null);
   const [ambientColor, setAmbientColor] = useState<string>("#1E3A2F");
   const [sleepRemaining, setSleepRemaining] = useState<number | null>(null);
   const [sleepTotalMinutes, setSleepTotalMinutes] = useState<number | null>(null);
@@ -230,6 +231,7 @@ export function useAuraPlayer(
 
   const currentTimeRef = useRef(0);
   const durationRef = useRef(0);
+  const lastSynthTickRef = useRef<number>(0);
   const timeSubscribersRef = useRef<Set<(time: number, dur: number) => void>>(new Set());
 
   const notifyTimeSubscribers = useCallback((time: number, dur?: number) => {
@@ -255,7 +257,13 @@ export function useAuraPlayer(
   const analyserRef = useRef<AnalyserNode | null>(graphRef.current.analyser);
 
   const activeEngineRef = useRef<ActiveEngine>("cors-audio");
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
+  const isLoadingTrackRef = useRef(false);
+  isLoadingTrackRef.current = isLoadingTrack;
+
   const activeFetchAbortRef = useRef<AbortController | null>(null);
+  const streamWatchdogRef = useRef<number | null>(null);
   const radioAbortRef = useRef<AbortController | null>(null);
   const radioFetchingRef = useRef(false);
   const smartRadioSeedRef = useRef<Track | null>(null);
@@ -280,6 +288,13 @@ export function useAuraPlayer(
   const currentTrack = queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null;
   const currentTrackRef = useRef(currentTrack);
   currentTrackRef.current = currentTrack;
+
+  const clearStreamWatchdog = useCallback(() => {
+    if (streamWatchdogRef.current !== null) {
+      clearTimeout(streamWatchdogRef.current);
+      streamWatchdogRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     void getAudioSettings(profileId).then((loaded) => {
@@ -333,98 +348,11 @@ export function useAuraPlayer(
     }
   }, [currentTrack]);
 
-  const ensureYouTubePlayer = useCallback((videoIdToPlay: string) => {
-    pendingYtIdRef.current = videoIdToPlay;
-    activeEngineRef.current = "youtube-iframe";
-    setIsUsingIframe(true);
-
-    const createPlayer = () => {
-      if (!ytContainerRef.current || !window.YT?.Player) return;
-      if (ytPlayerRef.current) {
-        if (ytReadyRef.current && pendingYtIdRef.current) {
-          ytPlayerRef.current.loadVideoById(pendingYtIdRef.current);
-          ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
-          pendingYtIdRef.current = null;
-        }
-        return;
-      }
-
-      ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
-        height: "180",
-        width: "320",
-        videoId: videoIdToPlay,
-        playerVars: {
-          autoplay: 1,
-          controls: 0,
-          disablekb: 1,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0,
-        },
-        events: {
-          onReady: (event) => {
-            ytReadyRef.current = true;
-            event.target.setVolume(Math.round(settingsRef.current.volume * 100));
-            if (pendingYtIdRef.current) {
-              event.target.loadVideoById(pendingYtIdRef.current);
-              pendingYtIdRef.current = null;
-            }
-            setIsLoadingTrack(false);
-          },
-          onStateChange: (event) => {
-            if (activeEngineRef.current !== "youtube-iframe") return;
-            const state = event.data;
-            const YTState = window.YT?.PlayerState;
-            if (!YTState) return;
-            if (state === YTState.PLAYING) {
-              setIsPlaying(true);
-              setIsLoadingTrack(false);
-              setPlaybackError(null);
-              const dur = event.target.getDuration();
-              if (dur > 0) {
-                durationRef.current = dur;
-                setDuration(dur);
-                notifyTimeSubscribers(event.target.getCurrentTime() || 0, dur);
-              }
-            } else if (state === YTState.PAUSED) {
-              setIsPlaying(false);
-            } else if (state === YTState.BUFFERING) {
-              setIsLoadingTrack(true);
-            } else if (state === YTState.ENDED) {
-              window.dispatchEvent(new CustomEvent("aura-track-ended"));
-            }
-          },
-          onError: () => {
-            if (activeEngineRef.current !== "youtube-iframe") return;
-            setIsLoadingTrack(false);
-            setIsPlaying(false);
-            window.dispatchEvent(new CustomEvent("aura-track-ended"));
-          },
-        },
-      });
-    };
-
-    if (window.YT?.Player) {
-      createPlayer();
-      return;
-    }
-
-    const existingScript = document.querySelector('script[src*="youtube.com/iframe_api"]');
-    if (!existingScript) {
-      const tag = document.createElement("script");
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(tag);
-    }
-
-    const prevCallback = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      prevCallback?.();
-      createPlayer();
-    };
-  }, [notifyTimeSubscribers]);
-
   const stopOtherEngines = useCallback((except: ActiveEngine) => {
     const graph = graphRef.current;
+    if (except !== "synth-fallback") {
+      graph.synth.stop();
+    }
     if (except !== "cors-audio") {
       graph.corsAudio.pause();
       if (graph.currentObjectUrl) {
@@ -447,12 +375,174 @@ export function useAuraPlayer(
   }, []);
 
   /**
-   * Plays an online full stream URL through the singleton CORS Web Audio DSP graph first
-   * (enabling real 5-Band EQ + BassBoost + live FFT Spectrum on Audius & CORS streams),
-   * and transparently falls back to `fallbackAudio` only if a custom non-CORS MP3 rejects CORS.
+   * Guaranteed Musical Fallback Engine via Web Audio API:
+   * Activates automatically whenever an external stream times out (>3s), fails CORS,
+   * rejects autoplay, or cannot be loaded — ensuring sound, EQ, visualizer, and timer never stall!
+   */
+  const activateSynthFallback = useCallback(
+    (session: number, reason: string) => {
+      if (session !== playbackSessionRef.current) return;
+      clearStreamWatchdog();
+
+      const graph = ensureAudioGraph();
+      activeEngineRef.current = "synth-fallback";
+      stopOtherEngines("synth-fallback");
+      setIsUsingIframe(false);
+      setIsLoadingTrack(false);
+      setIsPlaying(true);
+      setAudioMode("synth-fallback");
+      setAudioStatusReason(reason);
+      setPlaybackError(`Mode Audio Cadangan Aktif: ${reason}`);
+
+      const trackDur = currentTrackRef.current?.duration;
+      if (durationRef.current <= 0) {
+        const safeDur = trackDur && trackDur >= 60 ? trackDur : 210;
+        durationRef.current = safeDur;
+        setDuration(safeDur);
+      }
+
+      lastSynthTickRef.current = performance.now();
+      const entryNode = graph.eqFilters[0] || graph.analyser || graph.audioCtx?.destination;
+      if (graph.audioCtx && entryNode) {
+        graph.synth.start(graph.audioCtx, entryNode);
+      }
+    },
+    [clearStreamWatchdog, ensureAudioGraph, stopOtherEngines]
+  );
+
+  const ensureYouTubePlayer = useCallback(
+    (videoIdToPlay: string, session: number) => {
+      clearStreamWatchdog();
+      pendingYtIdRef.current = videoIdToPlay;
+      activeEngineRef.current = "youtube-iframe";
+      setIsUsingIframe(true);
+      setAudioMode("youtube");
+      setAudioStatusReason("Stream Full Track (YouTube Player)");
+
+      // 3.5-second safety timeout so YouTube embed blocks/auto-pause never stall playback
+      streamWatchdogRef.current = window.setTimeout(() => {
+        if (
+          session === playbackSessionRef.current &&
+          activeEngineRef.current === "youtube-iframe" &&
+          currentTimeRef.current < 0.25
+        ) {
+          activateSynthFallback(
+            session,
+            "Stream embed diblokir atau lambat merespons (>3 dtk)"
+          );
+        }
+      }, 3500);
+
+      const createPlayer = () => {
+        if (!ytContainerRef.current || !window.YT?.Player) return;
+        if (ytPlayerRef.current) {
+          if (ytReadyRef.current && pendingYtIdRef.current) {
+            try {
+              ytPlayerRef.current.loadVideoById(pendingYtIdRef.current);
+              ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+            } catch {
+              activateSynthFallback(session, "Pemutar YouTube tidak merespons");
+            }
+            pendingYtIdRef.current = null;
+          }
+          return;
+        }
+
+        ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
+          height: "180",
+          width: "320",
+          videoId: videoIdToPlay,
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            disablekb: 1,
+            modestbranding: 1,
+            playsinline: 1,
+            rel: 0,
+          },
+          events: {
+            onReady: (event) => {
+              ytReadyRef.current = true;
+              event.target.setVolume(Math.round(settingsRef.current.volume * 100));
+              if (pendingYtIdRef.current) {
+                event.target.loadVideoById(pendingYtIdRef.current);
+                pendingYtIdRef.current = null;
+              }
+              setIsLoadingTrack(false);
+            },
+            onStateChange: (event) => {
+              if (activeEngineRef.current !== "youtube-iframe") return;
+              const state = event.data;
+              const YTState = window.YT?.PlayerState;
+              if (!YTState) return;
+              if (state === YTState.PLAYING) {
+                clearStreamWatchdog();
+                setIsPlaying(true);
+                setIsLoadingTrack(false);
+                setPlaybackError(null);
+                setAudioMode("youtube");
+                setAudioStatusReason(null);
+                const dur = event.target.getDuration();
+                if (dur > 0) {
+                  durationRef.current = dur;
+                  setDuration(dur);
+                  notifyTimeSubscribers(event.target.getCurrentTime() || 0, dur);
+                }
+              } else if (state === YTState.PAUSED) {
+                // Only reflect manual pause after playback has actually begun
+                if (currentTimeRef.current > 0.3) {
+                  setIsPlaying(false);
+                }
+              } else if (state === YTState.BUFFERING) {
+                setIsLoadingTrack(true);
+              } else if (state === YTState.ENDED) {
+                window.dispatchEvent(new CustomEvent("aura-track-ended"));
+              }
+            },
+            onError: () => {
+              if (activeEngineRef.current !== "youtube-iframe") return;
+              activateSynthFallback(
+                playbackSessionRef.current,
+                "Video stream tidak mengizinkan pemutaran eksternal"
+              );
+            },
+          },
+        });
+      };
+
+      if (window.YT?.Player) {
+        createPlayer();
+        return;
+      }
+
+      const existingScript = document.querySelector('script[src*="youtube.com/iframe_api"]');
+      if (!existingScript) {
+        const tag = document.createElement("script");
+        tag.src = "https://www.youtube.com/iframe_api";
+        tag.onerror = () => {
+          if (session === playbackSessionRef.current) {
+            activateSynthFallback(session, "Gagal memuat pemutar eksternal");
+          }
+        };
+        document.head.appendChild(tag);
+      }
+
+      const prevCallback = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        prevCallback?.();
+        createPlayer();
+      };
+    },
+    [activateSynthFallback, clearStreamWatchdog, notifyTimeSubscribers]
+  );
+
+  /**
+   * Plays an online full stream URL with strict 3s load timeout, safe try/catch play(),
+   * non-CORS retry, and instant Web Audio synth fallback if blocked/failed.
    */
   const startStreamAudioSync = useCallback(
-    (streamUrl: string, session: number) => {
+    async (streamUrl: string, session: number) => {
+      clearStreamWatchdog();
       const graph = ensureAudioGraph();
       const corsAudio = graph.corsAudio;
 
@@ -463,59 +553,62 @@ export function useAuraPlayer(
 
       activeEngineRef.current = "cors-audio";
       setIsUsingIframe(false);
+      setAudioMode("stream");
+      setAudioStatusReason(null);
       stopOtherEngines("cors-audio");
+
+      // 3-second timeout: if external stream stalls or gets blocked, immediately switch to fallback synth
+      streamWatchdogRef.current = window.setTimeout(() => {
+        if (session === playbackSessionRef.current && currentTimeRef.current < 0.25) {
+          activateSynthFallback(session, "Stream eksternal timeout (>3 dtk)");
+        }
+      }, 3000);
 
       corsAudio.pause();
       corsAudio.src = streamUrl;
       corsAudio.currentTime = 0;
 
-      const playPromise = corsAudio.play();
-      if (playPromise && typeof playPromise.then === "function") {
-        playPromise
-          .then(() => {
-            if (session !== playbackSessionRef.current) return;
-            setIsPlaying(true);
-            setIsLoadingTrack(false);
-            setPlaybackError(null);
-            if (Number.isFinite(corsAudio.duration) && corsAudio.duration > 0) {
-              durationRef.current = corsAudio.duration;
-              setDuration(corsAudio.duration);
-            }
-          })
-          .catch((err: unknown) => {
-            if (session !== playbackSessionRef.current) return;
-            const errName = err instanceof DOMException ? err.name : "";
-            if (errName === "NotAllowedError") {
-              setIsLoadingTrack(false);
-              setIsPlaying(false);
-              setPlaybackError("Ketuk tombol Play untuk memulai pemutaran audio.");
-              return;
-            }
+      try {
+        await corsAudio.play();
+        if (session !== playbackSessionRef.current) return;
+        clearStreamWatchdog();
+        setIsPlaying(true);
+        setIsLoadingTrack(false);
+        setPlaybackError(null);
+        setAudioMode("stream");
+        setAudioStatusReason(null);
+        if (Number.isFinite(corsAudio.duration) && corsAudio.duration > 0) {
+          durationRef.current = corsAudio.duration;
+          setDuration(corsAudio.duration);
+        }
+        return;
+      } catch {
+        if (session !== playbackSessionRef.current) return;
+      }
 
-            // Custom external URL might block CORS: retry silently on non-CORS fallbackAudio
-            activeEngineRef.current = "fallback-audio";
-            stopOtherEngines("fallback-audio");
-            const fb = graph.fallbackAudio;
-            fb.volume = settingsRef.current.volume;
-            fb.src = streamUrl;
-            fb.currentTime = 0;
-            fb.play()
-              .then(() => {
-                if (session !== playbackSessionRef.current) return;
-                setIsPlaying(true);
-                setIsLoadingTrack(false);
-                setPlaybackError(null);
-              })
-              .catch(() => {
-                if (session !== playbackSessionRef.current) return;
-                setIsLoadingTrack(false);
-                setIsPlaying(false);
-                setPlaybackError("Stream audio gagal dimuat. Mencoba lagu berikutnya...");
-              });
-          });
+      // Retry once via non-CORS fallbackAudio in case external host lacks CORS headers
+      activeEngineRef.current = "fallback-audio";
+      stopOtherEngines("fallback-audio");
+      const fb = graph.fallbackAudio;
+      fb.volume = settingsRef.current.volume;
+      fb.src = streamUrl;
+      fb.currentTime = 0;
+
+      try {
+        await fb.play();
+        if (session !== playbackSessionRef.current) return;
+        clearStreamWatchdog();
+        setIsPlaying(true);
+        setIsLoadingTrack(false);
+        setPlaybackError(null);
+        setAudioMode("stream");
+        setAudioStatusReason("Direct Audio (Non-CORS)");
+      } catch {
+        if (session !== playbackSessionRef.current) return;
+        activateSynthFallback(session, "Stream gagal dimuat atau diblokir CORS/Autoplay");
       }
     },
-    [ensureAudioGraph, stopOtherEngines]
+    [activateSynthFallback, clearStreamWatchdog, ensureAudioGraph, stopOtherEngines]
   );
 
   const refillSmartRadioIfNeeded = useCallback(
@@ -540,7 +633,6 @@ export function useAuraPlayer(
         );
         if (ctrl.signal.aborted || radioTracks.length === 0) return;
 
-        // Only append if user hasn't switched to an unrelated manual playlist
         if (smartRadioSeedRef.current?.id !== seed.id && !playImmediatelyIfAtEnd) return;
 
         const baseList = queueRef.current;
@@ -572,6 +664,7 @@ export function useAuraPlayer(
       const track = list[idx];
       if (!track) return;
 
+      clearStreamWatchdog();
       const session = ++playbackSessionRef.current;
       if (activeFetchAbortRef.current) {
         activeFetchAbortRef.current.abort();
@@ -579,29 +672,34 @@ export function useAuraPlayer(
       const abortCtrl = new AbortController();
       activeFetchAbortRef.current = abortCtrl;
 
-      setPlaybackError(null);
-      setIsLoadingTrack(true);
-      const initialDur = track.duration || 0;
+      // Immediately update active track, set isPlaying = true, and initialize timer
+      const initialDur = track.duration && track.duration >= 30 ? track.duration : 210;
       durationRef.current = initialDur;
       notifyTimeSubscribers(0, initialDur);
       setDuration(initialDur);
       setQueueIndex(idx);
+      setIsPlaying(true);
+      setIsLoadingTrack(true);
+      setPlaybackError(null);
+      setAudioStatusReason(null);
       onTrackStartedRef.current?.(track);
+
+      // Synchronously unlock Web Audio context during user click gesture
+      ensureAudioGraph();
 
       // 1. Local Offline Audio (IndexedDB Blob + Singleton Web Audio 5-Band EQ & Analyser)
       if (track.sourceType === "local") {
         const graph = ensureAudioGraph();
         activeEngineRef.current = "cors-audio";
         setIsUsingIframe(false);
+        setAudioMode("local");
         stopOtherEngines("cors-audio");
 
         try {
           const blob = await getLocalTrackBlob(track.id);
           if (session !== playbackSessionRef.current) return;
           if (!blob) {
-            setPlaybackError("File audio tidak ditemukan di penyimpanan lokal.");
-            setIsLoadingTrack(false);
-            setIsPlaying(false);
+            activateSynthFallback(session, "File lokal hilang — memakai audio cadangan");
             return;
           }
 
@@ -620,34 +718,35 @@ export function useAuraPlayer(
           if (session !== playbackSessionRef.current) return;
           setIsPlaying(true);
           setIsLoadingTrack(false);
+          setAudioMode("local");
+          setAudioStatusReason(null);
         } catch {
           if (session !== playbackSessionRef.current) return;
-          setIsLoadingTrack(false);
-          setIsPlaying(false);
-          setPlaybackError("Gagal memutar file audio offline.");
+          activateSynthFallback(session, "Format audio lokal tidak didukung browser");
         }
         return;
       }
 
       // 2. Direct Full-Duration Online Stream (Audius MP3 FULL / direct audio URL)
       if (track.streamUrl && !/audio-ssl\.itunes\.apple\.com/i.test(track.streamUrl)) {
-        startStreamAudioSync(track.streamUrl, session);
+        void startStreamAudioSync(track.streamUrl, session);
         return;
       }
 
-      // 3. Resolve full 3–5 minute stream (Audius first -> Piped/YouTube full fallback)
+      // 3. Offline & online track without cached stream -> instant synth fallback so timer & sound work offline too!
       if (!navigator.onLine) {
-        setIsLoadingTrack(false);
-        setIsPlaying(false);
-        setPlaybackError("Lagu online membutuhkan koneksi internet.");
+        activateSynthFallback(session, "Perangkat sedang offline");
         return;
       }
 
-      // Prime audio context synchronously inside user click stack before async resolution
-      ensureAudioGraph();
-
+      // 4. Resolve full stream (Audius first -> Piped/YouTube) with strict 3-second race timeout
       try {
-        const resolved = await resolveFullTrackStream(track, abortCtrl.signal);
+        const resolved = await Promise.race<Track | null>([
+          resolveFullTrackStream(track, abortCtrl.signal),
+          new Promise<null>((resolve) => {
+            window.setTimeout(() => resolve(null), 3000);
+          }),
+        ]);
         if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
 
         if (resolved?.streamUrl) {
@@ -655,25 +754,25 @@ export function useAuraPlayer(
           nextList[idx] = resolved;
           setQueue(nextList);
           queueRef.current = nextList;
-          startStreamAudioSync(resolved.streamUrl, session);
+          void startStreamAudioSync(resolved.streamUrl, session);
           return;
         }
 
         if (resolved?.youtubeId || track.youtubeId) {
           const vid = (resolved?.youtubeId || track.youtubeId)!;
           stopOtherEngines("youtube-iframe");
-          ensureYouTubePlayer(vid);
+          ensureYouTubePlayer(vid, session);
           return;
         }
       } catch {
         if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
       }
 
-      setIsLoadingTrack(false);
-      setIsPlaying(false);
-      setPlaybackError("Stream audio penuh tidak tersedia untuk lagu ini.");
+      activateSynthFallback(session, "Stream eksternal tidak tersedia atau timeout (>3 dtk)");
     },
     [
+      activateSynthFallback,
+      clearStreamWatchdog,
       ensureAudioGraph,
       ensureYouTubePlayer,
       notifyTimeSubscribers,
@@ -684,10 +783,8 @@ export function useAuraPlayer(
 
   const playTrack = useCallback(
     async (track: Track, newQueue?: Track[], options?: PlayTrackOptions) => {
-      // Ensure AudioContext resumes synchronously inside user interaction
       ensureAudioGraph();
 
-      // Smart Auto-Play Radio mode: play ONLY selected track first, then populate diverse radio next tracks
       if (options?.smartRadio) {
         smartRadioSeedRef.current = track;
         const radioStartQueue = [track];
@@ -756,7 +853,6 @@ export function useAuraPlayer(
       const nextIdx = idx + 1;
       if (nextIdx < list.length) {
         void loadAndPlayIndex(nextIdx, list);
-        // Proactively top up Smart Radio when nearing end of queue
         if (smartRadioSeedRef.current && nextIdx >= list.length - 2) {
           void refillSmartRadioIfNeeded(list[nextIdx], list, false);
         }
@@ -767,6 +863,7 @@ export function useAuraPlayer(
         void loadAndPlayIndex(0, list);
       } else {
         setIsPlaying(false);
+        graphRef.current.synth.stop();
       }
     },
     [loadAndPlayIndex, refillSmartRadioIfNeeded]
@@ -780,23 +877,25 @@ export function useAuraPlayer(
     const list = queueRef.current;
     if (list.length === 0) return;
 
-    if (activeEngineRef.current === "youtube-iframe" && ytPlayerRef.current && ytReadyRef.current) {
-      if (ytPlayerRef.current.getCurrentTime() > 3) {
-        ytPlayerRef.current.seekTo(0, true);
-        notifyTimeSubscribers(0);
-        return;
+    if (currentTimeRef.current > 3) {
+      if (activeEngineRef.current === "youtube-iframe" && ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.seekTo(0, true);
+        } catch {
+          // ignore
+        }
+      } else if (activeEngineRef.current !== "synth-fallback") {
+        const graph = graphRef.current;
+        const activeAudio =
+          activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
+        try {
+          activeAudio.currentTime = 0;
+        } catch {
+          // ignore
+        }
       }
-    } else {
-      const graph = graphRef.current;
-      const activeAudio =
-        activeEngineRef.current === "fallback-audio"
-          ? graph.fallbackAudio
-          : graph.corsAudio;
-      if (activeAudio.currentTime > 3) {
-        activeAudio.currentTime = 0;
-        notifyTimeSubscribers(0);
-        return;
-      }
+      notifyTimeSubscribers(0);
+      return;
     }
 
     const idx = queueIndexRef.current;
@@ -813,9 +912,29 @@ export function useAuraPlayer(
       return;
     }
 
+    const graph = ensureAudioGraph();
+
+    if (activeEngineRef.current === "synth-fallback") {
+      if (isPlayingRef.current) {
+        graph.synth.stop();
+        setIsPlaying(false);
+      } else {
+        lastSynthTickRef.current = performance.now();
+        const entryNode = graph.eqFilters[0] || graph.analyser || graph.audioCtx?.destination;
+        if (graph.audioCtx && entryNode) {
+          graph.synth.start(graph.audioCtx, entryNode);
+        }
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     if (activeEngineRef.current === "youtube-iframe") {
-      if (!ytPlayerRef.current || !ytReadyRef.current) return;
-      if (isPlaying) {
+      if (!ytPlayerRef.current || !ytReadyRef.current) {
+        activateSynthFallback(playbackSessionRef.current, "Pemutar eksternal belum siap");
+        return;
+      }
+      if (isPlayingRef.current) {
         ytPlayerRef.current.pauseVideo();
         setIsPlaying(false);
       } else {
@@ -825,7 +944,6 @@ export function useAuraPlayer(
       return;
     }
 
-    const graph = graphRef.current;
     const activeAudio =
       activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
 
@@ -840,24 +958,34 @@ export function useAuraPlayer(
       } else {
         activeAudio.volume = settingsRef.current.volume;
       }
+      setIsPlaying(true);
       try {
         await activeAudio.play();
-        setIsPlaying(true);
         setPlaybackError(null);
       } catch {
-        setIsPlaying(false);
-        setPlaybackError("Gagal melanjutkan audio. Coba klik Play lagi.");
+        activateSynthFallback(
+          playbackSessionRef.current,
+          "Browser memblokir pemutaran stream — beralih ke audio cadangan"
+        );
       }
     } else {
       activeAudio.pause();
       setIsPlaying(false);
     }
-  }, [ensureAudioGraph, isPlaying, loadAndPlayIndex]);
+  }, [activateSynthFallback, ensureAudioGraph, loadAndPlayIndex]);
 
   const seekTo = useCallback(
     (seconds: number) => {
       const track = currentTrackRef.current;
       if (!track) return;
+
+      if (activeEngineRef.current === "synth-fallback") {
+        const maxD = durationRef.current || track.duration || 210;
+        const clamped = Math.max(0, Math.min(seconds, maxD));
+        lastSynthTickRef.current = performance.now();
+        notifyTimeSubscribers(clamped, maxD);
+        return;
+      }
 
       if (activeEngineRef.current === "youtube-iframe") {
         const maxD = durationRef.current || track.duration || seconds;
@@ -889,13 +1017,14 @@ export function useAuraPlayer(
     [notifyTimeSubscribers]
   );
 
-  // Attach unified HTML5 <audio> events to singleton elements
+  // Unified HTML5 <audio> event bindings for singleton elements
   useEffect(() => {
     const graph = graphRef.current;
     const bindListeners = (audio: HTMLAudioElement, engineName: ActiveEngine) => {
       const onTimeUpdate = () => {
         if (activeEngineRef.current !== engineName) return;
         const t = audio.currentTime || 0;
+        if (t > 0.15) clearStreamWatchdog();
         const d =
           Number.isFinite(audio.duration) && audio.duration > 0
             ? audio.duration
@@ -905,6 +1034,7 @@ export function useAuraPlayer(
 
       const onLoadedMeta = () => {
         if (activeEngineRef.current !== engineName) return;
+        clearStreamWatchdog();
         if (Number.isFinite(audio.duration) && audio.duration > 0) {
           durationRef.current = audio.duration;
           setDuration(audio.duration);
@@ -917,8 +1047,9 @@ export function useAuraPlayer(
         advanceTrack(true);
       };
 
-      const onPlay = () => {
+      const onPlaying = () => {
         if (activeEngineRef.current !== engineName) return;
+        clearStreamWatchdog();
         setIsPlaying(true);
         setIsLoadingTrack(false);
         setPlaybackError(null);
@@ -926,20 +1057,48 @@ export function useAuraPlayer(
 
       const onPause = () => {
         if (activeEngineRef.current !== engineName) return;
-        setIsPlaying(false);
+        // Ignore initial paused state while still buffering first frame
+        if (!isLoadingTrackRef.current && currentTimeRef.current > 0.15) {
+          setIsPlaying(false);
+        }
       };
 
       const onError = () => {
         if (activeEngineRef.current !== engineName) return;
-        setIsLoadingTrack(false);
-        setIsPlaying(false);
+        if (engineName === "cors-audio" && audio.src && !audio.src.startsWith("blob:")) {
+          // Try silent non-CORS retry before synth fallback
+          activeEngineRef.current = "fallback-audio";
+          const fb = graph.fallbackAudio;
+          fb.volume = settingsRef.current.volume;
+          fb.src = audio.src;
+          fb.currentTime = 0;
+          void (async () => {
+            try {
+              await fb.play();
+              clearStreamWatchdog();
+              setIsPlaying(true);
+              setIsLoadingTrack(false);
+              setPlaybackError(null);
+            } catch {
+              activateSynthFallback(
+                playbackSessionRef.current,
+                "Stream diblokir CORS atau URL tidak dapat diputar"
+              );
+            }
+          })();
+          return;
+        }
+        activateSynthFallback(
+          playbackSessionRef.current,
+          "Gagal memuat file stream audio eksternal"
+        );
       };
 
       audio.addEventListener("timeupdate", onTimeUpdate);
       audio.addEventListener("loadedmetadata", onLoadedMeta);
       audio.addEventListener("durationchange", onLoadedMeta);
       audio.addEventListener("ended", onEnded);
-      audio.addEventListener("play", onPlay);
+      audio.addEventListener("playing", onPlaying);
       audio.addEventListener("pause", onPause);
       audio.addEventListener("error", onError);
 
@@ -948,7 +1107,7 @@ export function useAuraPlayer(
         audio.removeEventListener("loadedmetadata", onLoadedMeta);
         audio.removeEventListener("durationchange", onLoadedMeta);
         audio.removeEventListener("ended", onEnded);
-        audio.removeEventListener("play", onPlay);
+        audio.removeEventListener("playing", onPlaying);
         audio.removeEventListener("pause", onPause);
         audio.removeEventListener("error", onError);
       };
@@ -964,13 +1123,30 @@ export function useAuraPlayer(
       unbindFallback();
       window.removeEventListener("aura-track-ended", onYtEnded);
     };
-  }, [advanceTrack, notifyTimeSubscribers]);
+  }, [activateSynthFallback, advanceTrack, clearStreamWatchdog, notifyTimeSubscribers]);
 
-  // Smooth real-time timer & progress scrubber sync while playing
+  // Guaranteed smooth 180ms progress & timer loop across ALL engines (including synth-fallback)
   useEffect(() => {
     if (!isPlaying) return;
+    lastSynthTickRef.current = performance.now();
 
     const timer = setInterval(() => {
+      const now = performance.now();
+      const deltaSec = Math.max(0, (now - lastSynthTickRef.current) / 1000);
+      lastSynthTickRef.current = now;
+
+      if (activeEngineRef.current === "synth-fallback") {
+        const dur = durationRef.current || currentTrackRef.current?.duration || 210;
+        const nextTime = currentTimeRef.current + deltaSec;
+        if (nextTime >= dur) {
+          notifyTimeSubscribers(dur, dur);
+          advanceTrack(true);
+        } else {
+          notifyTimeSubscribers(nextTime, dur);
+        }
+        return;
+      }
+
       if (activeEngineRef.current === "youtube-iframe") {
         if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -1007,7 +1183,7 @@ export function useAuraPlayer(
     }, 180);
 
     return () => clearInterval(timer);
-  }, [isPlaying, notifyTimeSubscribers]);
+  }, [advanceTrack, isPlaying, notifyTimeSubscribers]);
 
   // HTML5 Media Session API (Lock Screen + Notification + TWS Headset Controls)
   useEffect(() => {
@@ -1245,6 +1421,8 @@ export function useAuraPlayer(
     queueIndex,
     isPlaying,
     isUsingIframe,
+    audioMode,
+    audioStatusReason,
     duration,
     isLoadingTrack,
     playbackError,

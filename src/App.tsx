@@ -148,6 +148,8 @@ export default function App() {
     queueIndex,
     isPlaying,
     isUsingIframe,
+    audioMode,
+    audioStatusReason,
     duration,
     isLoadingTrack,
     ambientColor,
@@ -1513,6 +1515,8 @@ export default function App() {
           isPlaying={isPlaying}
           isLoading={isLoadingTrack}
           isUsingIframe={isUsingIframe}
+          audioMode={audioMode}
+          audioStatusReason={audioStatusReason}
           duration={duration}
           settings={settings}
           analyserRef={analyserRef}
@@ -1611,6 +1615,8 @@ export default function App() {
         isPlaying={isPlaying}
         isLoading={isLoadingTrack}
         isUsingIframe={isUsingIframe}
+        audioMode={audioMode}
+        audioStatusReason={audioStatusReason}
         duration={duration}
         settings={settings}
         sleepRemaining={sleepRemaining}
