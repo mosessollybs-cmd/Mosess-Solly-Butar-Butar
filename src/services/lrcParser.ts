@@ -118,6 +118,84 @@ export function getActiveLyricIndex(
   return active;
 }
 
+export interface LyricDisplayItem {
+  kind: "lyric" | "instrumental";
+  time: number;
+  endTime: number;
+  text: string;
+  lineIndex: number;
+}
+
+const INSTRUMENTAL_REGEX = /^(?:\.\.\.|···|♪+|\[?\s*instrumental\s*\]?|\[?\s*musik\s*\]?|\[?\s*interlude\s*\]?)$/i;
+
+export function buildLyricDisplayItems(
+  lines: SyncedLyricLine[],
+  totalDuration = 0
+): LyricDisplayItem[] {
+  if (lines.length === 0) return [];
+  const items: LyricDisplayItem[] = [];
+
+  // Long intro instrumental gap (>= 5s before the very first lyric line)
+  if (lines[0].time >= 5) {
+    items.push({
+      kind: "instrumental",
+      time: 0,
+      endTime: lines[0].time,
+      text: "",
+      lineIndex: -1,
+    });
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const nextTime =
+      i + 1 < lines.length
+        ? lines[i + 1].time
+        : Math.max(line.time + 5, totalDuration || line.time + 6);
+
+    const trimmed = line.text.trim();
+    const isExplicitBlank = !trimmed || INSTRUMENTAL_REGEX.test(trimmed);
+
+    if (isExplicitBlank) {
+      items.push({
+        kind: "instrumental",
+        time: line.time,
+        endTime: nextTime,
+        text: "",
+        lineIndex: i,
+      });
+    } else {
+      items.push({
+        kind: "lyric",
+        time: line.time,
+        endTime: nextTime,
+        text: trimmed,
+        lineIndex: i,
+      });
+
+      // Interlude instrumental gap >= 6.5s between consecutive sung lines
+      if (i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        const gap = nextLine.time - line.time;
+        if (gap >= 6.5 && nextLine.text.trim()) {
+          const gapStart = line.time + 3.2;
+          if (nextLine.time - gapStart >= 3.2) {
+            items.push({
+              kind: "instrumental",
+              time: gapStart,
+              endTime: nextLine.time,
+              text: "",
+              lineIndex: -1,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return items;
+}
+
 export function serializeSyncedLyrics(lines: SyncedLyricLine[]): string {
   return lines
     .slice()

@@ -82,6 +82,7 @@ export interface ChartTrack {
   regionTag?: "Global" | "Indonesia";
   moodCategory?: OnlineGenreCategory;
   duration?: number;
+  streamUrl?: string;
 }
 
 export interface AIOnlineRecommendation {

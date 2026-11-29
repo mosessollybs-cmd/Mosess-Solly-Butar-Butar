@@ -116,35 +116,115 @@ function savedKey(trackId: string, profileId?: string): string {
   return profileId ? `${profileId}::${trackId}` : trackId;
 }
 
+const LIKED_STORAGE_PREFIX = "aura_sound_liked_tracks_v1_";
+
+function getLikedStorageKey(profileId?: string): string {
+  return `${LIKED_STORAGE_PREFIX}${profileId || "default"}`;
+}
+
+function upgradeTrackArtwork(track: Track): Track {
+  if (!track.coverUrl) return track;
+  const hd = track.coverUrl
+    .replace(/100x100bb/gi, "800x800bb")
+    .replace(/\/\d+x\d+bb\./gi, "/800x800bb.");
+  return hd === track.coverUrl ? track : { ...track, coverUrl: hd };
+}
+
+export function getLikedTracksFromLocalStorage(profileId?: string): Track[] {
+  try {
+    const raw = localStorage.getItem(getLikedStorageKey(profileId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((t): t is Track => Boolean(t && typeof t === "object" && (t as Track).id))
+      .map(upgradeTrackArtwork)
+      .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLikedTracksToLocalStorage(tracks: Track[], profileId?: string): void {
+  try {
+    localStorage.setItem(
+      getLikedStorageKey(profileId),
+      JSON.stringify(tracks.map(upgradeTrackArtwork))
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export async function saveOnlineTrack(track: Track, profileId?: string): Promise<void> {
-  const record: SavedOnlineRecord = {
-    ...track,
-    id: savedKey(track.id, profileId),
-    externalId: track.externalId || track.id,
-    profileId,
-  };
-  await withStore(STORE_SAVED_ONLINE, "readwrite", (store) => store.put(record));
+  const normalized = upgradeTrackArtwork({ ...track, addedAt: track.addedAt || Date.now() });
+  const existing = getLikedTracksFromLocalStorage(profileId).filter(
+    (t) => t.id !== normalized.id
+  );
+  saveLikedTracksToLocalStorage([normalized, ...existing], profileId);
+
+  try {
+    const record: SavedOnlineRecord = {
+      ...normalized,
+      id: savedKey(normalized.id, profileId),
+      externalId: normalized.externalId || normalized.id,
+      profileId,
+    };
+    await withStore(STORE_SAVED_ONLINE, "readwrite", (store) => store.put(record));
+  } catch {
+    // localStorage remains authoritative
+  }
 }
 
 export async function getSavedOnlineTracks(profileId?: string): Promise<Track[]> {
-  const rows = await withStore<SavedOnlineRecord[]>(STORE_SAVED_ONLINE, "readonly", (store) =>
-    store.getAll()
-  );
-  return rows
-    .filter((r) => !profileId || r.profileId === profileId || !r.profileId)
-    .map((r) => ({
-      ...r,
-      id: r.externalId || r.id.replace(`${profileId}::`, ""),
-    }))
-    .sort((a, b) => b.addedAt - a.addedAt);
+  const localLiked = getLikedTracksFromLocalStorage(profileId);
+  try {
+    const rows = await withStore<SavedOnlineRecord[]>(STORE_SAVED_ONLINE, "readonly", (store) =>
+      store.getAll()
+    );
+    const idbTracks = rows
+      .filter((r) => !profileId || r.profileId === profileId || !r.profileId)
+      .map((r) =>
+        upgradeTrackArtwork({
+          ...r,
+          id: r.externalId || r.id.replace(`${profileId}::`, ""),
+        })
+      );
+
+    if (idbTracks.length === 0) return localLiked;
+    if (localLiked.length === 0) {
+      saveLikedTracksToLocalStorage(idbTracks, profileId);
+      return idbTracks.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+    }
+
+    // localStorage is primary; merge any older IndexedDB tracks only if never unliked
+    const seen = new Set(localLiked.map((t) => t.id));
+    const merged = [...localLiked];
+    for (const t of idbTracks) {
+      if (!seen.has(t.id)) {
+        seen.add(t.id);
+        merged.push(t);
+      }
+    }
+    return merged.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  } catch {
+    return localLiked;
+  }
 }
 
 export async function removeSavedOnlineTrack(trackId: string, profileId?: string): Promise<void> {
-  await withStore(STORE_SAVED_ONLINE, "readwrite", (store) =>
-    store.delete(savedKey(trackId, profileId))
-  );
-  if (profileId) {
-    await withStore(STORE_SAVED_ONLINE, "readwrite", (store) => store.delete(trackId));
+  const remaining = getLikedTracksFromLocalStorage(profileId).filter((t) => t.id !== trackId);
+  saveLikedTracksToLocalStorage(remaining, profileId);
+
+  try {
+    await withStore(STORE_SAVED_ONLINE, "readwrite", (store) =>
+      store.delete(savedKey(trackId, profileId))
+    );
+    if (profileId) {
+      await withStore(STORE_SAVED_ONLINE, "readwrite", (store) => store.delete(trackId));
+    }
+  } catch {
+    // localStorage already updated
   }
 }
 

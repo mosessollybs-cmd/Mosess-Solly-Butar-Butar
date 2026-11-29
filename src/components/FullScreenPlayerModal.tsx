@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowDownToLine,
@@ -109,18 +109,38 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   onClearQueue,
   onNotify,
 }) => {
-  const [activePanel, setActivePanel] = useState<FullPlayerPanelTab>(initialTab);
+  const [activePanel, setActivePanel] = useState<FullPlayerPanelTab>(
+    initialTab === "lyrics" ? "stage" : initialTab
+  );
   const [vizVariant, setVizVariant] = useState<VisualizerVariant>("bars");
   const [showDotsMenu, setShowDotsMenu] = useState(false);
   const [showSleepMenu, setShowSleepMenu] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [liveDur, setLiveDur] = useState(duration);
 
+  const inlineLyricsRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToInlineLyrics = useCallback(() => {
+    setActivePanel("stage");
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        inlineLyricsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 40);
+    });
+  }, []);
+
   useEffect(() => {
     if (open) {
-      setActivePanel(initialTab);
+      setActivePanel(initialTab === "lyrics" ? "stage" : initialTab);
       setShowDotsMenu(false);
       setShowSleepMenu(false);
+      if (initialTab === "lyrics") {
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            inlineLyricsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 80);
+        });
+      }
     }
   }, [open, initialTab]);
 
@@ -210,13 +230,13 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setActivePanel(activePanel === "lyrics" ? "stage" : "lyrics");
+                  scrollToInlineLyrics();
                   setShowDotsMenu(false);
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
                 <FileText className="h-4 w-4 text-[#1DB954]" />
-                <span>{activePanel === "lyrics" ? "Tampilkan Cover" : "Lirik Sinkron"}</span>
+                <span>Gulir ke Lirik Lagu</span>
               </button>
 
               <button
@@ -271,20 +291,10 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
       </header>
 
       {/* Main Content Container (Mobile-friendly max-w-md mx-auto, cleanly spaced vertically) */}
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-between px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-        {/* Center Stage: Album Cover (or Lyrics / EQ / Queue subview) */}
-        <div className="flex flex-1 flex-col items-center justify-center py-2">
-          {activePanel === "lyrics" ? (
-            <div className="h-[340px] sm:h-[380px] w-full rounded-2xl border border-white/10 bg-[#121212]/90 p-4 flex flex-col min-h-0">
-              <LyricsPanel
-                track={track}
-                subscribeTime={subscribeTime}
-                duration={maxDur}
-                isPlaying={isPlaying}
-                onSeek={onSeek}
-              />
-            </div>
-          ) : activePanel === "eq" ? (
+      <div className="mx-auto flex w-full max-w-md flex-col px-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-2">
+        {/* Center Stage: Album Cover (or EQ / Queue subview) */}
+        <div className="flex flex-col items-center justify-center py-2">
+          {activePanel === "eq" ? (
             <div className="aura-scroll h-[340px] sm:h-[380px] w-full overflow-y-auto rounded-2xl border border-white/10 bg-[#121212]/90 p-4">
               <EqualizerPanel
                 eqPreset={settings.eqPreset}
@@ -560,15 +570,12 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setActivePanel(activePanel === "lyrics" ? "stage" : "lyrics")}
+                onClick={scrollToInlineLyrics}
                 aria-label="Lirik Lagu"
-                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-                  activePanel === "lyrics"
-                    ? "text-[#1ED760]"
-                    : "text-neutral-300 hover:text-white"
-                }`}
+                className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-neutral-300 hover:bg-white/10 hover:text-white transition-colors"
               >
-                <FileText className="h-4.5 w-4.5" />
+                <FileText className="h-4 w-4 text-[#1ED760]" />
+                <span>Lirik</span>
               </button>
 
               <button
@@ -595,6 +602,38 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Inline Synced Lyrics Directly Below the Song & Controls */}
+        {activePanel === "stage" && (
+          <section
+            id="aura-inline-lyrics"
+            ref={inlineLyricsRef}
+            aria-label="Lirik lagu"
+            className="mt-6 w-full scroll-mt-4"
+          >
+            <div className="mb-2.5 flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-[#1ED760]" />
+                <h3 className="text-sm font-extrabold tracking-tight text-white">
+                  Lirik Lagu
+                </h3>
+              </div>
+              <span className="text-[11px] font-medium text-neutral-400">
+                Ketuk baris untuk lompat
+              </span>
+            </div>
+
+            <div className="flex h-[400px] sm:h-[440px] w-full min-h-0 flex-col rounded-2xl border border-white/10 bg-[#181818]/95 p-4 shadow-xl">
+              <LyricsPanel
+                track={track}
+                subscribeTime={subscribeTime}
+                duration={maxDur}
+                isPlaying={isPlaying}
+                onSeek={onSeek}
+              />
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

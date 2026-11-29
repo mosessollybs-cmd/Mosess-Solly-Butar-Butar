@@ -168,30 +168,47 @@ export async function importAudioFiles(
 }
 
 export async function downloadOnlineTrackToOffline(track: Track): Promise<Track> {
-  let fetchUrl = "";
+  let fetchUrl = track.streamUrl || "";
   let targetVideoId = track.youtubeId;
 
-  if (track.sourceType === "youtube" && !targetVideoId) {
-    const searchResp = await fetch(
-      `/api/online/search?q=${encodeURIComponent(track.searchQuery || `${track.title} ${track.artist}`)}`
-    );
-    if (searchResp.ok) {
-      const data = (await searchResp.json()) as { tracks?: Track[] };
-      targetVideoId = data.tracks?.[0]?.youtubeId;
+  if (!fetchUrl) {
+    const { resolveFullTrackStream } = await import("./musicApi");
+    const resolved = await resolveFullTrackStream(track);
+    if (resolved?.streamUrl) {
+      fetchUrl = resolved.streamUrl;
+    } else if (resolved?.youtubeId) {
+      targetVideoId = resolved.youtubeId;
     }
   }
 
-  if (track.sourceType === "youtube" && targetVideoId) {
+  if (!fetchUrl && track.sourceType === "youtube" && !targetVideoId) {
+    try {
+      const searchResp = await fetch(
+        `/api/online/search?q=${encodeURIComponent(track.searchQuery || `${track.title} ${track.artist}`)}`
+      );
+      if (searchResp.ok) {
+        const data = (await searchResp.json()) as { tracks?: Track[] };
+        targetVideoId = data.tracks?.[0]?.youtubeId;
+      }
+    } catch {
+      // ignore on static hosts
+    }
+  }
+
+  if (!fetchUrl && track.sourceType === "youtube" && targetVideoId) {
     fetchUrl = `/api/online/yt-stream/${encodeURIComponent(targetVideoId)}`;
-  } else if (track.streamUrl) {
-    fetchUrl = track.streamUrl;
   }
 
   if (!fetchUrl) {
     throw new Error("Lagu ini tidak mendukung unduhan langsung.");
   }
 
-  let resp = await fetch(fetchUrl);
+  let resp: Response;
+  try {
+    resp = await fetch(fetchUrl);
+  } catch {
+    throw new Error("Stream online ini tidak mengizinkan unduhan langsung; gunakan Impor File untuk musik offline.");
+  }
   // If primary YouTube audio stream isn't cached on Piped/Invidious, try one fallback videoId
   if (!resp.ok && track.sourceType === "youtube" && targetVideoId) {
     const fbResp = await fetch(

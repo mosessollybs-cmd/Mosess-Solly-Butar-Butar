@@ -13,6 +13,7 @@ import {
   saveAudioSettings,
 } from "../services/db";
 import { extractDominantColor } from "../services/colorExtractor";
+import { fetchSmartRadioTracks, resolveFullTrackStream } from "../services/musicApi";
 
 export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
   Flat: [0, 0, 0, 0, 0],
@@ -64,6 +65,153 @@ declare global {
   }
 }
 
+type ActiveEngine = "cors-audio" | "fallback-audio" | "youtube-iframe";
+
+export interface PlayTrackOptions {
+  smartRadio?: boolean;
+}
+
+/**
+ * True module-level singleton Web Audio DSP Engine:
+ * Prevents duplicate createMediaElementSource InvalidStateError across React StrictMode
+ * or re-mounts, and wires ONE shared AudioContext + 5-Band BiquadFilter EQ + BassBoost
+ * + Master Gain + Real-Time AnalyserNode for both Audius CORS streams & offline files.
+ */
+interface SingletonAudioGraph {
+  corsAudio: HTMLAudioElement;
+  fallbackAudio: HTMLAudioElement;
+  audioCtx: AudioContext | null;
+  sourceNode: MediaElementAudioSourceNode | null;
+  eqFilters: BiquadFilterNode[];
+  bassFilter: BiquadFilterNode | null;
+  analyser: AnalyserNode | null;
+  gainNode: GainNode | null;
+  currentObjectUrl: string | null;
+}
+
+let singletonGraph: SingletonAudioGraph | null = null;
+
+function getSingletonGraph(): SingletonAudioGraph {
+  if (!singletonGraph) {
+    const corsAudio = new Audio();
+    corsAudio.preload = "auto";
+    corsAudio.crossOrigin = "anonymous";
+
+    const fallbackAudio = new Audio();
+    fallbackAudio.preload = "auto";
+
+    singletonGraph = {
+      corsAudio,
+      fallbackAudio,
+      audioCtx: null,
+      sourceNode: null,
+      eqFilters: [],
+      bassFilter: null,
+      analyser: null,
+      gainNode: null,
+      currentObjectUrl: null,
+    };
+  }
+  return singletonGraph;
+}
+
+function syncGraphParameters(graph: SingletonAudioGraph, next: AudioSettings) {
+  const ctx = graph.audioCtx;
+  const now = ctx ? ctx.currentTime : 0;
+
+  graph.eqFilters.forEach((filter, idx) => {
+    const target = next.eqBands[idx] ?? 0;
+    if (ctx && typeof filter.gain.setTargetAtTime === "function") {
+      filter.gain.setTargetAtTime(target, now, 0.012);
+    } else {
+      filter.gain.value = target;
+    }
+  });
+
+  if (graph.bassFilter) {
+    const bassGain = next.bassBoost ? 7.5 : 0;
+    if (ctx && typeof graph.bassFilter.gain.setTargetAtTime === "function") {
+      graph.bassFilter.gain.setTargetAtTime(bassGain, now, 0.012);
+    } else {
+      graph.bassFilter.gain.value = bassGain;
+    }
+  }
+
+  if (graph.gainNode) {
+    if (ctx && typeof graph.gainNode.gain.setTargetAtTime === "function") {
+      graph.gainNode.gain.setTargetAtTime(next.volume, now, 0.012);
+    } else {
+      graph.gainNode.gain.value = next.volume;
+    }
+  }
+
+  graph.corsAudio.volume = graph.sourceNode ? 1 : next.volume;
+  graph.fallbackAudio.volume = next.volume;
+}
+
+function ensureSingletonAudioGraph(currentSettings: AudioSettings): SingletonAudioGraph {
+  const graph = getSingletonGraph();
+
+  if (!graph.audioCtx) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    graph.audioCtx = ctx;
+
+    const source = ctx.createMediaElementSource(graph.corsAudio);
+    graph.sourceNode = source;
+
+    const filters: BiquadFilterNode[] = EQ_FREQUENCIES.map((freq, idx) => {
+      const filter = ctx.createBiquadFilter();
+      filter.frequency.value = freq;
+      if (idx === 0) filter.type = "lowshelf";
+      else if (idx === EQ_FREQUENCIES.length - 1) filter.type = "highshelf";
+      else {
+        filter.type = "peaking";
+        filter.Q.value = 1.1;
+      }
+      filter.gain.value = currentSettings.eqBands[idx] || 0;
+      return filter;
+    });
+    graph.eqFilters = filters;
+
+    const bassBoost = ctx.createBiquadFilter();
+    bassBoost.type = "lowshelf";
+    bassBoost.frequency.value = 85;
+    bassBoost.gain.value = currentSettings.bassBoost ? 7.5 : 0;
+    graph.bassFilter = bassBoost;
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.78;
+    graph.analyser = analyser;
+
+    const gain = ctx.createGain();
+    gain.gain.value = currentSettings.volume;
+    graph.gainNode = gain;
+
+    let prev: AudioNode = source;
+    for (const f of filters) {
+      prev.connect(f);
+      prev = f;
+    }
+    prev.connect(bassBoost);
+    bassBoost.connect(analyser);
+    analyser.connect(gain);
+    gain.connect(ctx.destination);
+
+    graph.corsAudio.volume = 1;
+  }
+
+  if (graph.audioCtx.state === "suspended") {
+    void graph.audioCtx.resume().catch(() => {});
+  }
+
+  syncGraphParameters(graph, currentSettings);
+  return graph;
+}
+
 export function useAuraPlayer(
   profileId?: string,
   onTrackStarted?: (track: Track) => void
@@ -103,30 +251,20 @@ export function useAuraPlayer(
 
   const getPlaybackTime = useCallback(() => currentTimeRef.current, []);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
-  const eqFiltersRef = useRef<BiquadFilterNode[]>([]);
-  const bassFilterRef = useRef<BiquadFilterNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
-  const currentObjectUrlRef = useRef<string | null>(null);
-  const webAudioBrokenForCurrentTrackRef = useRef<boolean>(false);
+  const graphRef = useRef<SingletonAudioGraph>(getSingletonGraph());
+  const analyserRef = useRef<AnalyserNode | null>(graphRef.current.analyser);
 
-  const activeEngineRef = useRef<"audio" | "youtube-iframe">("audio");
-  const triedVideoIdsRef = useRef<Map<string, Set<string>>>(new Map());
-  const resolvedCacheRef = useRef<
-    Map<string, { youtubeId: string; streamUrl?: string; duration?: number }>
-  >(new Map());
-  const prefetchingKeysRef = useRef<Set<string>>(new Set());
+  const activeEngineRef = useRef<ActiveEngine>("cors-audio");
   const activeFetchAbortRef = useRef<AbortController | null>(null);
+  const radioAbortRef = useRef<AbortController | null>(null);
+  const radioFetchingRef = useRef(false);
+  const smartRadioSeedRef = useRef<Track | null>(null);
   const playbackSessionRef = useRef<number>(0);
 
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
   const pendingYtIdRef = useRef<string | null>(null);
-  const silentFallbackHandlerRef = useRef<() => void>(() => {});
   const onTrackStartedRef = useRef(onTrackStarted);
   onTrackStartedRef.current = onTrackStarted;
 
@@ -146,6 +284,7 @@ export function useAuraPlayer(
   useEffect(() => {
     void getAudioSettings(profileId).then((loaded) => {
       setSettings(loaded);
+      syncGraphParameters(graphRef.current, loaded);
     });
   }, [profileId]);
 
@@ -154,121 +293,24 @@ export function useAuraPlayer(
     void saveAudioSettings(next, profileIdRef.current);
   }, []);
 
-  useEffect(() => {
-    const audio = new Audio();
-    audio.preload = "auto";
-    audio.crossOrigin = "anonymous";
-    audioRef.current = audio;
-
-    return () => {
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-      if (currentObjectUrlRef.current) {
-        URL.revokeObjectURL(currentObjectUrlRef.current);
-        currentObjectUrlRef.current = null;
-      }
-    };
-  }, []);
-
   const ensureAudioGraph = useCallback(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    if (!audioCtxRef.current) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
-
-      const source = ctx.createMediaElementSource(audio);
-      sourceNodeRef.current = source;
-
-      const filters: BiquadFilterNode[] = EQ_FREQUENCIES.map((freq, idx) => {
-        const filter = ctx.createBiquadFilter();
-        filter.frequency.value = freq;
-        if (idx === 0) filter.type = "lowshelf";
-        else if (idx === EQ_FREQUENCIES.length - 1) filter.type = "highshelf";
-        else {
-          filter.type = "peaking";
-          filter.Q.value = 1.1;
-        }
-        filter.gain.value = settingsRef.current.eqBands[idx] || 0;
-        return filter;
-      });
-      eqFiltersRef.current = filters;
-
-      const bassBoost = ctx.createBiquadFilter();
-      bassBoost.type = "lowshelf";
-      bassBoost.frequency.value = 85;
-      bassBoost.gain.value = settingsRef.current.bassBoost ? 7.5 : 0;
-      bassFilterRef.current = bassBoost;
-
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.75;
-      analyserRef.current = analyser;
-
-      const gain = ctx.createGain();
-      gain.gain.value = settingsRef.current.volume;
-      gainNodeRef.current = gain;
-
-      let prev: AudioNode = source;
-      for (const f of filters) {
-        prev.connect(f);
-        prev = f;
-      }
-      prev.connect(bassBoost);
-      bassBoost.connect(analyser);
-      analyser.connect(gain);
-      gain.connect(ctx.destination);
-    }
-
-    if (audioCtxRef.current.state === "suspended") {
-      void audioCtxRef.current.resume().catch(() => {});
-    }
+    const graph = ensureSingletonAudioGraph(settingsRef.current);
+    graphRef.current = graph;
+    analyserRef.current = graph.analyser;
+    return graph;
   }, []);
 
   const syncDSPToSettings = useCallback((next: AudioSettings) => {
-    const ctx = audioCtxRef.current;
-    const now = ctx ? ctx.currentTime : 0;
-    eqFiltersRef.current.forEach((filter, idx) => {
-      const target = next.eqBands[idx] ?? 0;
-      if (ctx && typeof filter.gain.setTargetAtTime === "function") {
-        filter.gain.setTargetAtTime(target, now, 0.012);
-      } else {
-        filter.gain.value = target;
-      }
-    });
-    if (bassFilterRef.current) {
-      const bassGain = next.bassBoost ? 7.5 : 0;
-      if (ctx && typeof bassFilterRef.current.gain.setTargetAtTime === "function") {
-        bassFilterRef.current.gain.setTargetAtTime(bassGain, now, 0.012);
-      } else {
-        bassFilterRef.current.gain.value = bassGain;
-      }
-    }
-    if (gainNodeRef.current) {
-      if (ctx && typeof gainNodeRef.current.gain.setTargetAtTime === "function") {
-        gainNodeRef.current.gain.setTargetAtTime(next.volume, now, 0.012);
-      } else {
-        gainNodeRef.current.gain.value = next.volume;
-      }
-    }
+    syncGraphParameters(graphRef.current, next);
   }, []);
 
   useEffect(() => {
     syncDSPToSettings(settings);
-    if (audioRef.current) {
-      // Audio element stays at full gain because Web Audio GainNode controls output volume
-      audioRef.current.volume = sourceNodeRef.current ? 1 : settings.volume;
-    }
     if (ytPlayerRef.current && ytReadyRef.current) {
       try {
         ytPlayerRef.current.setVolume(Math.round(settings.volume * 100));
       } catch {
-        // ignore if player not ready
+        // ignore
       }
     }
   }, [settings, syncDSPToSettings]);
@@ -354,8 +396,9 @@ export function useAuraPlayer(
           },
           onError: () => {
             if (activeEngineRef.current !== "youtube-iframe") return;
-            // Silently trigger smart alternative video search for the same title & artist
-            silentFallbackHandlerRef.current();
+            setIsLoadingTrack(false);
+            setIsPlaying(false);
+            window.dispatchEvent(new CustomEvent("aura-track-ended"));
           },
         },
       });
@@ -378,52 +421,156 @@ export function useAuraPlayer(
       prevCallback?.();
       createPlayer();
     };
+  }, [notifyTimeSubscribers]);
+
+  const stopOtherEngines = useCallback((except: ActiveEngine) => {
+    const graph = graphRef.current;
+    if (except !== "cors-audio") {
+      graph.corsAudio.pause();
+      if (graph.currentObjectUrl) {
+        graph.corsAudio.removeAttribute("src");
+        graph.corsAudio.load();
+        URL.revokeObjectURL(graph.currentObjectUrl);
+        graph.currentObjectUrl = null;
+      }
+    }
+    if (except !== "fallback-audio") {
+      graph.fallbackAudio.pause();
+    }
+    if (except !== "youtube-iframe" && ytPlayerRef.current && ytReadyRef.current) {
+      try {
+        ytPlayerRef.current.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
   }, []);
 
-  const prefetchTrack = useCallback(async (track: Track | undefined) => {
-    if (!track || track.sourceType !== "youtube" || !navigator.onLine) return;
-    const cacheKey = track.id;
-    if (resolvedCacheRef.current.has(cacheKey) || prefetchingKeysRef.current.has(cacheKey)) {
-      return;
-    }
-    prefetchingKeysRef.current.add(cacheKey);
-    try {
-      const url = track.youtubeId
-        ? `/api/online/resolve-track?videoId=${encodeURIComponent(track.youtubeId)}`
-        : `/api/online/resolve-track?q=${encodeURIComponent(
-            track.searchQuery || `${track.title} ${track.artist}`
-          )}`;
-      const resp = await fetch(url);
-      if (!resp.ok) return;
-      const data = (await resp.json()) as {
-        found?: boolean;
-        youtubeId?: string;
-        hasAudioStream?: boolean;
-        streamUrl?: string;
-        duration?: number;
-      };
-      if (data.found && data.youtubeId) {
-        resolvedCacheRef.current.set(cacheKey, {
-          youtubeId: data.youtubeId,
-          streamUrl: data.hasAudioStream ? data.streamUrl : undefined,
-          duration: data.duration || track.duration,
-        });
+  /**
+   * Plays an online full stream URL through the singleton CORS Web Audio DSP graph first
+   * (enabling real 5-Band EQ + BassBoost + live FFT Spectrum on Audius & CORS streams),
+   * and transparently falls back to `fallbackAudio` only if a custom non-CORS MP3 rejects CORS.
+   */
+  const startStreamAudioSync = useCallback(
+    (streamUrl: string, session: number) => {
+      const graph = ensureAudioGraph();
+      const corsAudio = graph.corsAudio;
+
+      if (graph.currentObjectUrl) {
+        URL.revokeObjectURL(graph.currentObjectUrl);
+        graph.currentObjectUrl = null;
       }
-    } catch {
-      // silent prefetch miss
-    } finally {
-      prefetchingKeysRef.current.delete(cacheKey);
-    }
-  }, []);
+
+      activeEngineRef.current = "cors-audio";
+      setIsUsingIframe(false);
+      stopOtherEngines("cors-audio");
+
+      corsAudio.pause();
+      corsAudio.src = streamUrl;
+      corsAudio.currentTime = 0;
+
+      const playPromise = corsAudio.play();
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise
+          .then(() => {
+            if (session !== playbackSessionRef.current) return;
+            setIsPlaying(true);
+            setIsLoadingTrack(false);
+            setPlaybackError(null);
+            if (Number.isFinite(corsAudio.duration) && corsAudio.duration > 0) {
+              durationRef.current = corsAudio.duration;
+              setDuration(corsAudio.duration);
+            }
+          })
+          .catch((err: unknown) => {
+            if (session !== playbackSessionRef.current) return;
+            const errName = err instanceof DOMException ? err.name : "";
+            if (errName === "NotAllowedError") {
+              setIsLoadingTrack(false);
+              setIsPlaying(false);
+              setPlaybackError("Ketuk tombol Play untuk memulai pemutaran audio.");
+              return;
+            }
+
+            // Custom external URL might block CORS: retry silently on non-CORS fallbackAudio
+            activeEngineRef.current = "fallback-audio";
+            stopOtherEngines("fallback-audio");
+            const fb = graph.fallbackAudio;
+            fb.volume = settingsRef.current.volume;
+            fb.src = streamUrl;
+            fb.currentTime = 0;
+            fb.play()
+              .then(() => {
+                if (session !== playbackSessionRef.current) return;
+                setIsPlaying(true);
+                setIsLoadingTrack(false);
+                setPlaybackError(null);
+              })
+              .catch(() => {
+                if (session !== playbackSessionRef.current) return;
+                setIsLoadingTrack(false);
+                setIsPlaying(false);
+                setPlaybackError("Stream audio gagal dimuat. Mencoba lagu berikutnya...");
+              });
+          });
+      }
+    },
+    [ensureAudioGraph, stopOtherEngines]
+  );
+
+  const refillSmartRadioIfNeeded = useCallback(
+    async (seed: Track, currentList: Track[], playImmediatelyIfAtEnd = false) => {
+      if (!navigator.onLine || radioFetchingRef.current) return;
+      radioFetchingRef.current = true;
+
+      if (radioAbortRef.current) {
+        radioAbortRef.current.abort();
+      }
+      const ctrl = new AbortController();
+      radioAbortRef.current = ctrl;
+
+      try {
+        const excludeIds = new Set(currentList.map((t) => t.id));
+        const excludeTitles = currentList.map((t) => t.title);
+        const radioTracks = await fetchSmartRadioTracks(
+          seed,
+          excludeIds,
+          excludeTitles,
+          ctrl.signal
+        );
+        if (ctrl.signal.aborted || radioTracks.length === 0) return;
+
+        // Only append if user hasn't switched to an unrelated manual playlist
+        if (smartRadioSeedRef.current?.id !== seed.id && !playImmediatelyIfAtEnd) return;
+
+        const baseList = queueRef.current;
+        const existingSet = new Set(baseList.map((t) => t.id));
+        const freshOnly = radioTracks.filter((t) => !existingSet.has(t.id));
+        if (freshOnly.length === 0) return;
+
+        const nextIndexToPlay = baseList.length;
+        const merged = [...baseList, ...freshOnly];
+        setQueue(merged);
+        queueRef.current = merged;
+
+        if (playImmediatelyIfAtEnd) {
+          void loadAndPlayIndex(nextIndexToPlay, merged);
+        }
+      } catch {
+        // ignore aborted radio refill
+      } finally {
+        radioFetchingRef.current = false;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const loadAndPlayIndex = useCallback(
     async (idx: number, activeQueue?: Track[]) => {
       const list = activeQueue ?? queueRef.current;
-      let track = list[idx];
+      const track = list[idx];
       if (!track) return;
-
-      // Unlock Web Audio synchronously inside user gesture
-      ensureAudioGraph();
 
       const session = ++playbackSessionRef.current;
       if (activeFetchAbortRef.current) {
@@ -434,270 +581,128 @@ export function useAuraPlayer(
 
       setPlaybackError(null);
       setIsLoadingTrack(true);
-      durationRef.current = track.duration || 0;
-      notifyTimeSubscribers(0, track.duration || 0);
-      setDuration(track.duration || 0);
+      const initialDur = track.duration || 0;
+      durationRef.current = initialDur;
+      notifyTimeSubscribers(0, initialDur);
+      setDuration(initialDur);
       setQueueIndex(idx);
       onTrackStartedRef.current?.(track);
 
-      // Immediately stop previous audio/iframe for crisp 0ms transition
-      const audio = audioRef.current;
-      if (audio) {
-        audio.pause();
-        if (currentObjectUrlRef.current) {
-          audio.removeAttribute("src");
-          audio.load();
-          URL.revokeObjectURL(currentObjectUrlRef.current);
-          currentObjectUrlRef.current = null;
-        }
-      }
-      if (ytPlayerRef.current && ytReadyRef.current) {
+      // 1. Local Offline Audio (IndexedDB Blob + Singleton Web Audio 5-Band EQ & Analyser)
+      if (track.sourceType === "local") {
+        const graph = ensureAudioGraph();
+        activeEngineRef.current = "cors-audio";
+        setIsUsingIframe(false);
+        stopOtherEngines("cors-audio");
+
         try {
-          ytPlayerRef.current.pauseVideo();
-        } catch {
-          // ignore
-        }
-      }
-
-      // Immediately background-prefetch upcoming songs so Next/Auto-Advance has 0ms delay
-      void prefetchTrack(list[idx + 1]);
-      void prefetchTrack(list[idx + 2]);
-
-      let resolvedStreamUrl = track.streamUrl || "";
-      let useYouTubeIframe = false;
-
-      if (track.sourceType === "youtube") {
-        if (!navigator.onLine) {
-          setIsLoadingTrack(false);
-          setIsPlaying(false);
-          setPlaybackError("Lagu online membutuhkan koneksi internet.");
-          return;
-        }
-
-        const cachedResolution = resolvedCacheRef.current.get(track.id);
-        if (cachedResolution) {
-          track = {
-            ...track,
-            youtubeId: cachedResolution.youtubeId,
-            externalId: cachedResolution.youtubeId,
-            duration: track.duration || cachedResolution.duration || 0,
-          };
-          if (cachedResolution.streamUrl) {
-            resolvedStreamUrl = cachedResolution.streamUrl;
-          } else {
-            useYouTubeIframe = true;
-          }
-        } else if (!resolvedStreamUrl) {
-          // Single-hop fast resolver (search Official Audio + check stream in 1 request)
-          try {
-            const url = track.youtubeId
-              ? `/api/online/resolve-track?videoId=${encodeURIComponent(track.youtubeId)}`
-              : `/api/online/resolve-track?q=${encodeURIComponent(
-                  track.searchQuery || `${track.title} ${track.artist}`
-                )}`;
-            const resp = await fetch(url, { signal: abortCtrl.signal });
-            if (session !== playbackSessionRef.current) return;
-            if (resp.ok) {
-              const data = (await resp.json()) as {
-                found?: boolean;
-                youtubeId?: string;
-                track?: Track;
-                hasAudioStream?: boolean;
-                streamUrl?: string;
-                duration?: number;
-              };
-              if (data.found && data.youtubeId) {
-                track = {
-                  ...track,
-                  youtubeId: data.youtubeId,
-                  externalId: data.youtubeId,
-                  duration: track.duration || data.duration || data.track?.duration || 0,
-                  coverUrl: track.coverUrl || data.track?.coverUrl || "",
-                  format: data.track?.format || track.format,
-                };
-                resolvedCacheRef.current.set(track.id, {
-                  youtubeId: data.youtubeId,
-                  streamUrl: data.hasAudioStream ? data.streamUrl : undefined,
-                  duration: track.duration,
-                });
-                const updatedList = [...list];
-                updatedList[idx] = track;
-                setQueue(updatedList);
-                queueRef.current = updatedList;
-                if (track.duration > 0) setDuration(track.duration);
-
-                if (data.hasAudioStream && data.streamUrl) {
-                  resolvedStreamUrl = data.streamUrl;
-                } else {
-                  useYouTubeIframe = true;
-                }
-              }
-            }
-          } catch {
-            if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
-            if (track.youtubeId) useYouTubeIframe = true;
-          }
-        }
-
-        if (track.youtubeId) {
-          const songKey = `${track.title.toLowerCase()}__${track.artist.toLowerCase()}`;
-          const triedSet = triedVideoIdsRef.current.get(songKey) ?? new Set<string>();
-          triedSet.add(track.youtubeId);
-          triedVideoIdsRef.current.set(songKey, triedSet);
-        }
-      }
-
-      if (session !== playbackSessionRef.current) return;
-
-      if (useYouTubeIframe && track.youtubeId) {
-        ensureYouTubePlayer(track.youtubeId);
-        return;
-      }
-
-      if (!audio) return;
-
-      activeEngineRef.current = "audio";
-      setIsUsingIframe(false);
-
-      try {
-        if (currentObjectUrlRef.current) {
-          URL.revokeObjectURL(currentObjectUrlRef.current);
-          currentObjectUrlRef.current = null;
-        }
-
-        let src = "";
-        if (track.sourceType === "local") {
           const blob = await getLocalTrackBlob(track.id);
           if (session !== playbackSessionRef.current) return;
           if (!blob) {
             setPlaybackError("File audio tidak ditemukan di penyimpanan lokal.");
             setIsLoadingTrack(false);
+            setIsPlaying(false);
             return;
           }
-          src = URL.createObjectURL(blob);
-          currentObjectUrlRef.current = src;
-          audio.crossOrigin = "anonymous";
-          webAudioBrokenForCurrentTrackRef.current = false;
-        } else if (resolvedStreamUrl) {
-          src = resolvedStreamUrl;
-          audio.crossOrigin = "anonymous";
-          webAudioBrokenForCurrentTrackRef.current = false;
-        } else if (track.sourceType === "youtube") {
-          silentFallbackHandlerRef.current();
-          return;
-        } else {
-          setPlaybackError("Sumber audio tidak tersedia.");
-          setIsLoadingTrack(false);
-          return;
-        }
 
-        ensureAudioGraph();
-        if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
-          await audioCtxRef.current.resume().catch(() => {});
-        }
-        syncDSPToSettings(settingsRef.current);
-        audio.src = src;
-        audio.load();
-        await audio.play();
-        if (session !== playbackSessionRef.current) return;
-        setIsPlaying(true);
-        setIsLoadingTrack(false);
-      } catch {
-        if (session !== playbackSessionRef.current) return;
-        if (track.sourceType === "youtube" && track.youtubeId) {
-          ensureYouTubePlayer(track.youtubeId);
-          return;
-        }
-        setIsLoadingTrack(false);
-        setIsPlaying(false);
-        if (queueRef.current.length > 1) {
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent("aura-track-ended"));
-          }, 350);
-        } else {
-          setPlaybackError("Gagal memutar audio. Periksa file atau koneksi internet.");
-        }
-      }
-    },
-    [ensureAudioGraph, ensureYouTubePlayer, notifyTimeSubscribers, prefetchTrack, syncDSPToSettings]
-  );
-
-  // Silent Smart Fallback: automatically look for alternative Topic/Official Audio videoId of the same title & artist
-  useEffect(() => {
-    silentFallbackHandlerRef.current = () => {
-      const idx = queueIndexRef.current;
-      const track = queueRef.current[idx];
-      if (!track || track.sourceType !== "youtube") {
-        setIsLoadingTrack(false);
-        setIsPlaying(false);
-        return;
-      }
-
-      const songKey = `${track.title.toLowerCase()}__${track.artist.toLowerCase()}`;
-      const triedSet = triedVideoIdsRef.current.get(songKey) ?? new Set<string>();
-      if (track.youtubeId) triedSet.add(track.youtubeId);
-      triedVideoIdsRef.current.set(songKey, triedSet);
-
-      if (triedSet.size >= 4 || !navigator.onLine) {
-        setIsLoadingTrack(false);
-        setIsPlaying(false);
-        if (queueRef.current.length > 1) {
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent("aura-track-ended"));
-          }, 300);
-        }
-        return;
-      }
-
-      setIsLoadingTrack(true);
-      setPlaybackError(null);
-      const excludeParam = Array.from(triedSet).join(",");
-      void fetch(
-        `/api/online/youtube-fallback?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(
-          track.artist
-        )}&exclude=${encodeURIComponent(excludeParam)}`
-      )
-        .then(async (r) => {
-          if (!r.ok) return { alternatives: [] };
-          return (await r.json()) as { alternatives?: Track[] };
-        })
-        .then((data) => {
-          const nextCandidate = (data.alternatives || []).find(
-            (c) => c.youtubeId && !triedSet.has(c.youtubeId)
-          );
-          if (nextCandidate?.youtubeId) {
-            triedSet.add(nextCandidate.youtubeId);
-            const updatedTrack: Track = {
-              ...track,
-              youtubeId: nextCandidate.youtubeId,
-              externalId: nextCandidate.youtubeId,
-              format: nextCandidate.format || track.format,
-            };
-            const nextQueue = [...queueRef.current];
-            nextQueue[idx] = updatedTrack;
-            setQueue(nextQueue);
-            queueRef.current = nextQueue;
-            void loadAndPlayIndex(idx, nextQueue);
-          } else if (queueRef.current.length > 1) {
-            setIsLoadingTrack(false);
-            window.dispatchEvent(new CustomEvent("aura-track-ended"));
-          } else {
-            setIsLoadingTrack(false);
-            setIsPlaying(false);
+          if (graph.currentObjectUrl) {
+            URL.revokeObjectURL(graph.currentObjectUrl);
+            graph.currentObjectUrl = null;
           }
-        })
-        .catch(() => {
+          const objectUrl = URL.createObjectURL(blob);
+          graph.currentObjectUrl = objectUrl;
+
+          ensureAudioGraph();
+          graph.corsAudio.src = objectUrl;
+          graph.corsAudio.currentTime = 0;
+
+          await graph.corsAudio.play();
+          if (session !== playbackSessionRef.current) return;
+          setIsPlaying(true);
+          setIsLoadingTrack(false);
+        } catch {
+          if (session !== playbackSessionRef.current) return;
           setIsLoadingTrack(false);
           setIsPlaying(false);
-          if (queueRef.current.length > 1) {
-            window.dispatchEvent(new CustomEvent("aura-track-ended"));
-          }
-        });
-    };
-  }, [loadAndPlayIndex]);
+          setPlaybackError("Gagal memutar file audio offline.");
+        }
+        return;
+      }
+
+      // 2. Direct Full-Duration Online Stream (Audius MP3 FULL / direct audio URL)
+      if (track.streamUrl && !/audio-ssl\.itunes\.apple\.com/i.test(track.streamUrl)) {
+        startStreamAudioSync(track.streamUrl, session);
+        return;
+      }
+
+      // 3. Resolve full 3–5 minute stream (Audius first -> Piped/YouTube full fallback)
+      if (!navigator.onLine) {
+        setIsLoadingTrack(false);
+        setIsPlaying(false);
+        setPlaybackError("Lagu online membutuhkan koneksi internet.");
+        return;
+      }
+
+      // Prime audio context synchronously inside user click stack before async resolution
+      ensureAudioGraph();
+
+      try {
+        const resolved = await resolveFullTrackStream(track, abortCtrl.signal);
+        if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
+
+        if (resolved?.streamUrl) {
+          const nextList = [...list];
+          nextList[idx] = resolved;
+          setQueue(nextList);
+          queueRef.current = nextList;
+          startStreamAudioSync(resolved.streamUrl, session);
+          return;
+        }
+
+        if (resolved?.youtubeId || track.youtubeId) {
+          const vid = (resolved?.youtubeId || track.youtubeId)!;
+          stopOtherEngines("youtube-iframe");
+          ensureYouTubePlayer(vid);
+          return;
+        }
+      } catch {
+        if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
+      }
+
+      setIsLoadingTrack(false);
+      setIsPlaying(false);
+      setPlaybackError("Stream audio penuh tidak tersedia untuk lagu ini.");
+    },
+    [
+      ensureAudioGraph,
+      ensureYouTubePlayer,
+      notifyTimeSubscribers,
+      startStreamAudioSync,
+      stopOtherEngines,
+    ]
+  );
 
   const playTrack = useCallback(
-    async (track: Track, newQueue?: Track[]) => {
+    async (track: Track, newQueue?: Track[], options?: PlayTrackOptions) => {
+      // Ensure AudioContext resumes synchronously inside user interaction
+      ensureAudioGraph();
+
+      // Smart Auto-Play Radio mode: play ONLY selected track first, then populate diverse radio next tracks
+      if (options?.smartRadio) {
+        smartRadioSeedRef.current = track;
+        const radioStartQueue = [track];
+        setQueue(radioStartQueue);
+        queueRef.current = radioStartQueue;
+        void loadAndPlayIndex(0, radioStartQueue);
+        void refillSmartRadioIfNeeded(track, radioStartQueue, false);
+        return;
+      }
+
+      smartRadioSeedRef.current = null;
+      if (radioAbortRef.current) {
+        radioAbortRef.current.abort();
+      }
+
       if (newQueue && newQueue.length > 0) {
         const idx = newQueue.findIndex((t) => t.id === track.id);
         const finalQueue = idx >= 0 ? newQueue : [track, ...newQueue];
@@ -710,7 +715,11 @@ export function useAuraPlayer(
 
       const existingIdx = queueRef.current.findIndex((t) => t.id === track.id);
       if (existingIdx >= 0) {
-        await loadAndPlayIndex(existingIdx, queueRef.current);
+        const updated = [...queueRef.current];
+        updated[existingIdx] = { ...updated[existingIdx], ...track };
+        setQueue(updated);
+        queueRef.current = updated;
+        await loadAndPlayIndex(existingIdx, updated);
       } else {
         const nextQueue = [...queueRef.current, track];
         setQueue(nextQueue);
@@ -718,40 +727,54 @@ export function useAuraPlayer(
         await loadAndPlayIndex(nextQueue.length - 1, nextQueue);
       }
     },
-    [loadAndPlayIndex]
+    [ensureAudioGraph, loadAndPlayIndex, refillSmartRadioIfNeeded]
+  );
+
+  const advanceTrack = useCallback(
+    (fromAutoEnded: boolean) => {
+      const list = queueRef.current;
+      if (list.length === 0) return;
+
+      const repeat = settingsRef.current.repeatMode;
+      const shuffle = settingsRef.current.shuffle;
+      const idx = queueIndexRef.current;
+
+      if (fromAutoEnded && repeat === "one" && idx >= 0) {
+        void loadAndPlayIndex(idx, list);
+        return;
+      }
+
+      if (shuffle && list.length > 1) {
+        let randomIdx = idx;
+        while (randomIdx === idx) {
+          randomIdx = Math.floor(Math.random() * list.length);
+        }
+        void loadAndPlayIndex(randomIdx, list);
+        return;
+      }
+
+      const nextIdx = idx + 1;
+      if (nextIdx < list.length) {
+        void loadAndPlayIndex(nextIdx, list);
+        // Proactively top up Smart Radio when nearing end of queue
+        if (smartRadioSeedRef.current && nextIdx >= list.length - 2) {
+          void refillSmartRadioIfNeeded(list[nextIdx], list, false);
+        }
+      } else if (smartRadioSeedRef.current) {
+        const lastTrack = list[list.length - 1] || smartRadioSeedRef.current;
+        void refillSmartRadioIfNeeded(lastTrack, list, true);
+      } else if (repeat === "all" || !fromAutoEnded) {
+        void loadAndPlayIndex(0, list);
+      } else {
+        setIsPlaying(false);
+      }
+    },
+    [loadAndPlayIndex, refillSmartRadioIfNeeded]
   );
 
   const nextTrack = useCallback(() => {
-    const list = queueRef.current;
-    if (list.length === 0) return;
-
-    const repeat = settingsRef.current.repeatMode;
-    const shuffle = settingsRef.current.shuffle;
-    const idx = queueIndexRef.current;
-
-    if (repeat === "one" && idx >= 0) {
-      void loadAndPlayIndex(idx, list);
-      return;
-    }
-
-    if (shuffle && list.length > 1) {
-      let randomIdx = idx;
-      while (randomIdx === idx) {
-        randomIdx = Math.floor(Math.random() * list.length);
-      }
-      void loadAndPlayIndex(randomIdx, list);
-      return;
-    }
-
-    const nextIdx = idx + 1;
-    if (nextIdx < list.length) {
-      void loadAndPlayIndex(nextIdx, list);
-    } else if (repeat === "all") {
-      void loadAndPlayIndex(0, list);
-    } else {
-      setIsPlaying(false);
-    }
-  }, [loadAndPlayIndex]);
+    advanceTrack(false);
+  }, [advanceTrack]);
 
   const prevTrack = useCallback(() => {
     const list = queueRef.current;
@@ -763,10 +786,17 @@ export function useAuraPlayer(
         notifyTimeSubscribers(0);
         return;
       }
-    } else if (audioRef.current && audioRef.current.currentTime > 3) {
-      audioRef.current.currentTime = 0;
-      notifyTimeSubscribers(0);
-      return;
+    } else {
+      const graph = graphRef.current;
+      const activeAudio =
+        activeEngineRef.current === "fallback-audio"
+          ? graph.fallbackAudio
+          : graph.corsAudio;
+      if (activeAudio.currentTime > 3) {
+        activeAudio.currentTime = 0;
+        notifyTimeSubscribers(0);
+        return;
+      }
     }
 
     const idx = queueIndexRef.current;
@@ -795,21 +825,31 @@ export function useAuraPlayer(
       return;
     }
 
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.src) {
+    const graph = graphRef.current;
+    const activeAudio =
+      activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
+
+    if (!activeAudio.src) {
       await loadAndPlayIndex(Math.max(0, queueIndexRef.current), queueRef.current);
       return;
     }
-    if (audio.paused) {
-      ensureAudioGraph();
-      if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
-        await audioCtxRef.current.resume().catch(() => {});
+
+    if (activeAudio.paused) {
+      if (activeEngineRef.current === "cors-audio") {
+        ensureAudioGraph();
+      } else {
+        activeAudio.volume = settingsRef.current.volume;
       }
-      await audio.play().catch(() => {});
-      setIsPlaying(true);
+      try {
+        await activeAudio.play();
+        setIsPlaying(true);
+        setPlaybackError(null);
+      } catch {
+        setIsPlaying(false);
+        setPlaybackError("Gagal melanjutkan audio. Coba klik Play lagi.");
+      }
     } else {
-      audio.pause();
+      activeAudio.pause();
       setIsPlaying(false);
     }
   }, [ensureAudioGraph, isPlaying, loadAndPlayIndex]);
@@ -818,98 +858,156 @@ export function useAuraPlayer(
     (seconds: number) => {
       const track = currentTrackRef.current;
       if (!track) return;
-      const clamped = Math.max(0, seconds);
-      notifyTimeSubscribers(clamped);
 
       if (activeEngineRef.current === "youtube-iframe") {
+        const maxD = durationRef.current || track.duration || seconds;
+        const clamped = Math.max(0, Math.min(seconds, maxD > 0 ? maxD : seconds));
+        notifyTimeSubscribers(clamped);
         if (ytPlayerRef.current && ytReadyRef.current) {
           ytPlayerRef.current.seekTo(clamped, true);
         }
         return;
       }
 
-      if (audioRef.current) {
-        audioRef.current.currentTime = clamped;
+      const graph = graphRef.current;
+      const activeAudio =
+        activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
+
+      const audioDur =
+        Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
+          ? activeAudio.duration
+          : durationRef.current || track.duration || seconds;
+      const clamped = Math.max(0, Math.min(seconds, audioDur > 0 ? audioDur : seconds));
+      notifyTimeSubscribers(clamped, audioDur);
+
+      try {
+        activeAudio.currentTime = clamped;
+      } catch {
+        // ignore if media not yet seekable
       }
     },
     [notifyTimeSubscribers]
   );
 
+  // Attach unified HTML5 <audio> events to singleton elements
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const onTimeUpdate = () => {
-      if (activeEngineRef.current === "audio") {
+    const graph = graphRef.current;
+    const bindListeners = (audio: HTMLAudioElement, engineName: ActiveEngine) => {
+      const onTimeUpdate = () => {
+        if (activeEngineRef.current !== engineName) return;
         const t = audio.currentTime || 0;
-        const d = Number.isFinite(audio.duration) ? audio.duration : durationRef.current;
+        const d =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : durationRef.current;
         notifyTimeSubscribers(t, d);
-      }
-    };
-    const onLoadedMeta = () => {
-      if (activeEngineRef.current === "audio" && Number.isFinite(audio.duration)) {
-        durationRef.current = audio.duration;
-        setDuration(audio.duration);
-        notifyTimeSubscribers(audio.currentTime || 0, audio.duration);
-      }
-    };
-    const onEnded = () => {
-      if (activeEngineRef.current === "audio") {
-        nextTrack();
-      }
-    };
-    const onPlay = () => {
-      if (activeEngineRef.current === "audio") {
+      };
+
+      const onLoadedMeta = () => {
+        if (activeEngineRef.current !== engineName) return;
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          durationRef.current = audio.duration;
+          setDuration(audio.duration);
+          notifyTimeSubscribers(audio.currentTime || 0, audio.duration);
+        }
+      };
+
+      const onEnded = () => {
+        if (activeEngineRef.current !== engineName) return;
+        advanceTrack(true);
+      };
+
+      const onPlay = () => {
+        if (activeEngineRef.current !== engineName) return;
         setIsPlaying(true);
-      }
-    };
-    const onPause = () => {
-      if (activeEngineRef.current === "audio") {
+        setIsLoadingTrack(false);
+        setPlaybackError(null);
+      };
+
+      const onPause = () => {
+        if (activeEngineRef.current !== engineName) return;
         setIsPlaying(false);
-      }
+      };
+
+      const onError = () => {
+        if (activeEngineRef.current !== engineName) return;
+        setIsLoadingTrack(false);
+        setIsPlaying(false);
+      };
+
+      audio.addEventListener("timeupdate", onTimeUpdate);
+      audio.addEventListener("loadedmetadata", onLoadedMeta);
+      audio.addEventListener("durationchange", onLoadedMeta);
+      audio.addEventListener("ended", onEnded);
+      audio.addEventListener("play", onPlay);
+      audio.addEventListener("pause", onPause);
+      audio.addEventListener("error", onError);
+
+      return () => {
+        audio.removeEventListener("timeupdate", onTimeUpdate);
+        audio.removeEventListener("loadedmetadata", onLoadedMeta);
+        audio.removeEventListener("durationchange", onLoadedMeta);
+        audio.removeEventListener("ended", onEnded);
+        audio.removeEventListener("play", onPlay);
+        audio.removeEventListener("pause", onPause);
+        audio.removeEventListener("error", onError);
+      };
     };
 
-    audio.addEventListener("timeupdate", onTimeUpdate);
-    audio.addEventListener("loadedmetadata", onLoadedMeta);
-    audio.addEventListener("ended", onEnded);
-    audio.addEventListener("play", onPlay);
-    audio.addEventListener("pause", onPause);
-
-    const onYtEnded = () => nextTrack();
+    const unbindCors = bindListeners(graph.corsAudio, "cors-audio");
+    const unbindFallback = bindListeners(graph.fallbackAudio, "fallback-audio");
+    const onYtEnded = () => advanceTrack(true);
     window.addEventListener("aura-track-ended", onYtEnded);
 
     return () => {
-      audio.removeEventListener("timeupdate", onTimeUpdate);
-      audio.removeEventListener("loadedmetadata", onLoadedMeta);
-      audio.removeEventListener("ended", onEnded);
-      audio.removeEventListener("play", onPlay);
-      audio.removeEventListener("pause", onPause);
+      unbindCors();
+      unbindFallback();
       window.removeEventListener("aura-track-ended", onYtEnded);
     };
-  }, [nextTrack, notifyTimeSubscribers]);
+  }, [advanceTrack, notifyTimeSubscribers]);
 
-  // Poll YouTube IFrame progress cleanly only when iframe engine is active
+  // Smooth real-time timer & progress scrubber sync while playing
   useEffect(() => {
-    if (!isPlaying || !isUsingIframe) return;
+    if (!isPlaying) return;
+
     const timer = setInterval(() => {
-      if (ytPlayerRef.current && ytReadyRef.current) {
-        try {
-          const t = ytPlayerRef.current.getCurrentTime();
-          const d = ytPlayerRef.current.getDuration();
-          if (Number.isFinite(d) && d > 0 && Math.abs(d - durationRef.current) > 0.5) {
-            durationRef.current = d;
-            setDuration(d);
+      if (activeEngineRef.current === "youtube-iframe") {
+        if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            const t = ytPlayerRef.current.getCurrentTime();
+            const d = ytPlayerRef.current.getDuration();
+            if (Number.isFinite(d) && d > 0 && Math.abs(d - durationRef.current) > 0.5) {
+              durationRef.current = d;
+              setDuration(d);
+            }
+            if (Number.isFinite(t)) {
+              notifyTimeSubscribers(t, d);
+            }
+          } catch {
+            // ignore
           }
-          if (Number.isFinite(t)) {
-            notifyTimeSubscribers(t, d);
-          }
-        } catch {
-          // ignore
         }
+        return;
       }
-    }, 350);
+
+      const graph = graphRef.current;
+      const activeAudio =
+        activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
+      if (!activeAudio.paused) {
+        const d =
+          Number.isFinite(activeAudio.duration) && activeAudio.duration > 0
+            ? activeAudio.duration
+            : durationRef.current;
+        if (d > 0 && Math.abs(d - durationRef.current) > 0.25) {
+          durationRef.current = d;
+          setDuration(d);
+        }
+        notifyTimeSubscribers(activeAudio.currentTime || 0, d);
+      }
+    }, 180);
+
     return () => clearInterval(timer);
-  }, [isPlaying, isUsingIframe, notifyTimeSubscribers]);
+  }, [isPlaying, notifyTimeSubscribers]);
 
   // HTML5 Media Session API (Lock Screen + Notification + TWS Headset Controls)
   useEffect(() => {
@@ -927,7 +1025,7 @@ export function useAuraPlayer(
         ],
       });
     } catch {
-      // ignore unsupported artwork format
+      // ignore unsupported artwork
     }
 
     navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
@@ -936,7 +1034,7 @@ export function useAuraPlayer(
       try {
         navigator.mediaSession.setActionHandler(action, fn);
       } catch {
-        // some browsers omit specific actions
+        // ignore unsupported action
       }
     };
 
@@ -971,7 +1069,7 @@ export function useAuraPlayer(
           position: Math.min(currentTimeRef.current, duration),
         });
       } catch {
-        // ignore transient invalid position
+        // ignore transient position errors
       }
     };
     updatePosition();
@@ -983,20 +1081,26 @@ export function useAuraPlayer(
 
   useEffect(() => {
     if (sleepRemaining === null) return;
+    const graph = graphRef.current;
     if (sleepRemaining <= 0) {
       if (isPlaying) {
         void togglePlayPause();
       }
-      if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = settingsRef.current.volume;
+      if (graph.gainNode) {
+        graph.gainNode.gain.value = settingsRef.current.volume;
       }
+      graph.fallbackAudio.volume = settingsRef.current.volume;
       setSleepRemaining(null);
       setSleepTotalMinutes(null);
       return;
     }
 
-    if (sleepRemaining <= 3 && gainNodeRef.current) {
-      gainNodeRef.current.gain.value = settingsRef.current.volume * (sleepRemaining / 4);
+    if (sleepRemaining <= 3) {
+      const fadedVol = settingsRef.current.volume * (sleepRemaining / 4);
+      if (graph.gainNode) {
+        graph.gainNode.gain.value = fadedVol;
+      }
+      graph.fallbackAudio.volume = fadedVol;
     }
 
     const id = setTimeout(() => {
@@ -1006,12 +1110,14 @@ export function useAuraPlayer(
   }, [sleepRemaining, isPlaying, togglePlayPause]);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
+    const graph = graphRef.current;
     if (minutes === null) {
       setSleepRemaining(null);
       setSleepTotalMinutes(null);
-      if (gainNodeRef.current) {
-        gainNodeRef.current.gain.value = settingsRef.current.volume;
+      if (graph.gainNode) {
+        graph.gainNode.gain.value = settingsRef.current.volume;
       }
+      graph.fallbackAudio.volume = settingsRef.current.volume;
       return;
     }
     setSleepTotalMinutes(minutes);
@@ -1049,6 +1155,7 @@ export function useAuraPlayer(
 
   const setQueueTracks = useCallback(
     (tracks: Track[], autoplay = false) => {
+      smartRadioSeedRef.current = null;
       setQueue(tracks);
       queueRef.current = tracks;
       if (tracks.length > 0) {
@@ -1056,20 +1163,18 @@ export function useAuraPlayer(
           void loadAndPlayIndex(0, tracks);
         } else {
           setQueueIndex((prev) => (prev < 0 ? 0 : Math.min(prev, tracks.length - 1)));
-          // Warm up first 2 tracks silently for zero-delay first play
-          void prefetchTrack(tracks[0]);
-          void prefetchTrack(tracks[1]);
         }
       } else {
         setQueueIndex(-1);
       }
     },
-    [loadAndPlayIndex, prefetchTrack]
+    [loadAndPlayIndex]
   );
 
   const setVolume = useCallback(
     (vol: number) => {
-      const next = { ...settingsRef.current, volume: Math.max(0, Math.min(1, vol)) };
+      const clamped = Math.max(0, Math.min(1, vol));
+      const next = { ...settingsRef.current, volume: clamped };
       syncDSPToSettings(next);
       persistSettings(next);
     },

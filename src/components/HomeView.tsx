@@ -10,22 +10,25 @@ import type {
 import { MemoTrackRow } from "./MemoTrackRow";
 import { OfflineIndicator } from "./PWAInstallButton";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { upgradeArtworkToHD } from "../services/musicApi";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
 
 export function chartItemToTrack(item: ChartTrack): Track {
+  const hdCover = upgradeArtworkToHD(item.coverUrl) || DEFAULT_COVER_IMAGE;
   return {
     id: item.id,
     title: item.title,
     artist: item.artist,
     album: item.album,
-    duration: item.duration || 0,
-    format: "OFFICIAL AUDIO",
-    coverUrl: item.coverUrl || DEFAULT_COVER_IMAGE,
-    sourceType: "youtube",
+    duration: item.duration && item.duration >= 60 ? item.duration : 210,
+    format: item.streamUrl ? "MP3 FULL" : "FULL TRACK",
+    coverUrl: hdCover,
+    streamUrl: item.streamUrl,
+    sourceType: item.streamUrl ? "stream" : "youtube",
     searchQuery: `${item.title} ${item.artist}`,
-    downloadable: true,
+    downloadable: Boolean(item.streamUrl),
     genre: item.genre,
     moodCategory: item.moodCategory,
     addedAt: Date.now(),

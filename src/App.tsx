@@ -35,8 +35,10 @@ import {
   deletePlaylist,
   getAllLocalTracksMetadata,
   getAllPlaylists,
+  getLikedTracksFromLocalStorage,
   getSavedOnlineTracks,
   removeSavedOnlineTrack,
+  saveLikedTracksToLocalStorage,
   saveOnlineTrack,
   savePlaylist,
 } from "./services/db";
@@ -45,6 +47,10 @@ import {
   downloadOnlineTrackToOffline,
   importAudioFiles,
 } from "./services/trackImporter";
+import {
+  fetchHomePopularTracks,
+  searchFullTracks,
+} from "./services/musicApi";
 import {
   compressAvatarImageFile,
   getAllProfiles,
@@ -57,7 +63,7 @@ import {
   updateUserProfile,
 } from "./services/authProfile";
 import { INITIAL_TOP_HITS_CHART } from "./data/officialHits";
-import { useAuraPlayer } from "./hooks/useAuraPlayer";
+import { useAuraPlayer, type PlayTrackOptions } from "./hooks/useAuraPlayer";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { ProfileAuthModal } from "./components/ProfileAuthModal";
 import { HomeView, chartItemToTrack } from "./components/HomeView";
@@ -178,17 +184,19 @@ export default function App() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [localTracks, setLocalTracks] = useState<Track[]>([]);
-  const [savedTracks, setSavedTracks] = useState<Track[]>([]);
+  const [savedTracks, setSavedTracks] = useState<Track[]>(() =>
+    getLikedTracksFromLocalStorage(activeProfile?.id)
+  );
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [hiddenTrackIds, setHiddenTrackIds] = useState<Set<string>>(new Set());
 
-  // Immediately hydrate curated official studio catalog for 0ms initial load
-  const [topHitsOriginal, setTopHitsOriginal] = useState<ChartTrack[]>(
-    INITIAL_TOP_HITS_CHART
+  // Populated in real-time from public iTunes Search API when online (falls back offline only)
+  const [topHitsOriginal, setTopHitsOriginal] = useState<ChartTrack[]>(() =>
+    navigator.onLine ? [] : INITIAL_TOP_HITS_CHART
   );
   const [liveGlobalCharts, setLiveGlobalCharts] = useState<ChartTrack[]>([]);
   const [liveIdCharts, setLiveIdCharts] = useState<ChartTrack[]>([]);
-  const [isLoadingCharts, setIsLoadingCharts] = useState(false);
+  const [isLoadingCharts, setIsLoadingCharts] = useState<boolean>(navigator.onLine);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[]>([]);
@@ -231,6 +239,12 @@ export default function App() {
       setOfflineNotice((prev) => (prev === message ? null : prev));
     }, durationMs);
   }, []);
+
+  useEffect(() => {
+    if (player.playbackError) {
+      showToast(player.playbackError, 3200);
+    }
+  }, [player.playbackError, showToast]);
 
   const navigateTab = useCallback(
     (tab: AppTabId) => {
@@ -292,12 +306,14 @@ export default function App() {
     if (!activeProfile) {
       setListeningStats(EMPTY_STATS);
       setRecentSearches([]);
+      setSavedTracks([]);
       return;
     }
     const storedHidden = getProfileHiddenTrackIds(activeProfile.id);
     setHiddenTrackIds(new Set(storedHidden));
     setListeningStats(getProfileListeningStats(activeProfile.id));
     setRecentSearches(loadRecentSearches(activeProfile.id));
+    setSavedTracks(getLikedTracksFromLocalStorage(activeProfile.id));
 
     void reloadLibraryData().then((locals) => {
       if (locals.length > 0 && queue.length === 0 && !currentTrack) {
@@ -306,43 +322,43 @@ export default function App() {
     });
   }, [activeProfile, reloadLibraryData]);
 
-  // Hydrate full artwork & live charts while curated studio tracks are already visible at 0ms
+  // Real-time Home population with full-duration tracks (Audius + curated HD covers)
   useEffect(() => {
-    if (!activeProfile || !isOnline) return;
-    let cancelled = false;
+    if (!activeProfile) return;
+    if (!isOnline) {
+      setTopHitsOriginal((prev) => (prev.length > 0 ? prev : INITIAL_TOP_HITS_CHART));
+      setIsLoadingCharts(false);
+      return;
+    }
+
+    const controller = new AbortController();
     setIsLoadingCharts(true);
 
-    Promise.all([
-      fetch("/api/online/charts?region=us").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/online/charts?region=id").then((r) => (r.ok ? r.json() : null)),
-    ])
-      .then(([usData, idData]) => {
-        if (cancelled) return;
-        const usTyped = usData as {
-          topHitsOriginal?: ChartTrack[];
-          charts?: ChartTrack[];
-        } | null;
-        const idTyped = idData as { charts?: ChartTrack[] } | null;
-
-        const curatedHits = usTyped?.topHitsOriginal || [];
-        if (curatedHits.length > 0) {
-          setTopHitsOriginal(curatedHits);
-        }
-        setLiveGlobalCharts(usTyped?.charts || []);
-        setLiveIdCharts(idTyped?.charts || []);
-
-        const seedQueue = curatedHits.length > 0 ? curatedHits : INITIAL_TOP_HITS_CHART;
-        if (seedQueue.length > 0 && queue.length === 0 && !currentTrack) {
-          setQueueTracks(seedQueue.slice(0, 10).map(chartItemToTrack), false);
+    fetchHomePopularTracks(controller.signal)
+      .then(({ featuredHits, globalHits, indoHits }) => {
+        if (controller.signal.aborted) return;
+        if (featuredHits.length > 0) {
+          setTopHitsOriginal(featuredHits);
+          setLiveGlobalCharts(globalHits);
+          setLiveIdCharts(indoHits);
+          if (queue.length === 0 && !currentTrack) {
+            setQueueTracks(featuredHits.slice(0, 12).map(chartItemToTrack), false);
+          }
+        } else {
+          setTopHitsOriginal(INITIAL_TOP_HITS_CHART);
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setTopHitsOriginal((prev) => (prev.length > 0 ? prev : INITIAL_TOP_HITS_CHART));
+        }
+      })
       .finally(() => {
-        if (!cancelled) setIsLoadingCharts(false);
+        if (!controller.signal.aborted) setIsLoadingCharts(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [activeProfile, isOnline]);
 
@@ -407,13 +423,9 @@ export default function App() {
 
       setIsSearchingOnline(true);
       try {
-        const resp = await fetch(`/api/online/search?q=${encodeURIComponent(q)}`, {
-          signal: controller.signal,
-        });
-        if (!resp.ok) throw new Error("Gagal mencari lagu resmi");
-        const data = (await resp.json()) as { tracks?: Track[] };
+        const tracks = await searchFullTracks(q, 25, controller.signal);
         if (controller.signal.aborted) return;
-        setSearchResults((data.tracks || []).map((t) => ({ ...t, addedAt: Date.now() })));
+        setSearchResults(tracks);
       } catch (err) {
         if (controller.signal.aborted) return;
         if (recordRecent) {
@@ -428,7 +440,7 @@ export default function App() {
     [activeProfile, isOnline, showToast]
   );
 
-  // Live 160ms debounced search-as-you-type for zero perceived delay
+  // Live 300ms debounced full-track Search API query (or instant via Enter)
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
@@ -440,7 +452,7 @@ export default function App() {
     if (q.length < 2 || !isOnline) return;
     const timer = setTimeout(() => {
       void executeLiveOnlineSearch(q, false);
-    }, 160);
+    }, 300);
     return () => clearTimeout(timer);
   }, [searchQuery, isOnline, executeLiveOnlineSearch]);
 
@@ -465,10 +477,35 @@ export default function App() {
       }
       const isYoutube = /youtube\.com|youtu\.be|music\.youtube\.com/i.test(rawUrl);
       if (isYoutube) {
-        const resp = await fetch(`/api/online/youtube-info?url=${encodeURIComponent(rawUrl)}`);
-        if (!resp.ok) throw new Error("URL YouTube tidak valid.");
-        const track = (await resp.json()) as Track;
-        await playTrack({ ...track, addedAt: Date.now() });
+        try {
+          const resp = await fetch(`/api/online/youtube-info?url=${encodeURIComponent(rawUrl)}`);
+          if (resp.ok) {
+            const track = (await resp.json()) as Track;
+            await playTrack({ ...track, addedAt: Date.now() }, undefined, { smartRadio: true });
+            return;
+          }
+        } catch {
+          // fallback for static Vercel deploy
+        }
+        const ytMatch = rawUrl.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+        if (!ytMatch) throw new Error("URL YouTube tidak valid.");
+        const vid = ytMatch[1];
+        await playTrack(
+          {
+            id: `yt_${vid}`,
+            youtubeId: vid,
+            title: "YouTube Audio Track",
+            artist: "YouTube Stream",
+            album: "Direct Link",
+            duration: 210,
+            format: "FULL TRACK",
+            coverUrl: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            sourceType: "youtube",
+            addedAt: Date.now(),
+          },
+          undefined,
+          { smartRadio: true }
+        );
         return;
       }
 
@@ -563,17 +600,24 @@ export default function App() {
   );
 
   const handleToggleFavorite = useCallback(
-    async (track: Track) => {
+    (track: Track) => {
       if (!activeProfile) return;
       const exists = favoriteTrackIds.has(track.id);
+      const nextSaved = exists
+        ? savedTracks.filter((t) => t.id !== track.id)
+        : [{ ...track, addedAt: Date.now() }, ...savedTracks.filter((t) => t.id !== track.id)];
+
+      // Immediately update React state + localStorage so Liked Songs count reflects instantly
+      setSavedTracks(nextSaved);
+      saveLikedTracksToLocalStorage(nextSaved, activeProfile.id);
+
       if (exists) {
-        await removeSavedOnlineTrack(track.id, activeProfile.id);
+        void removeSavedOnlineTrack(track.id, activeProfile.id);
       } else {
-        await saveOnlineTrack({ ...track, addedAt: Date.now() }, activeProfile.id);
+        void saveOnlineTrack({ ...track, addedAt: Date.now() }, activeProfile.id);
       }
-      await reloadLibraryData();
     },
-    [activeProfile, favoriteTrackIds, reloadLibraryData]
+    [activeProfile, favoriteTrackIds, savedTracks]
   );
 
   const handleHideTrack = useCallback(
@@ -714,8 +758,8 @@ export default function App() {
   };
 
   const handlePlayTrack = useCallback(
-    (track: Track, list?: Track[]) => {
-      void playTrack(track, list);
+    (track: Track, list?: Track[], options?: PlayTrackOptions) => {
+      void playTrack(track, list, options);
     },
     [playTrack]
   );
@@ -972,41 +1016,63 @@ export default function App() {
                       </p>
                     ) : (
                       <div className="space-y-1">
-                        {dropdownTracks.map((tr) => (
-                          <button
-                            key={`top_drop_${tr.id}`}
-                            type="button"
-                            onClick={() => {
-                              if (activeProfile && searchQuery.trim()) {
-                                setRecentSearches(
-                                  saveRecentSearch(activeProfile.id, tr.title)
-                                );
-                              }
-                              setDesktopSearchFocused(false);
-                              handlePlayTrack(tr, dropdownTracks);
-                            }}
-                            className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/10 transition-colors"
-                          >
-                            <img
-                              src={tr.coverUrl || DEFAULT_COVER_IMAGE}
-                              alt={tr.title}
-                              referrerPolicy="no-referrer"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
-                              }}
-                              className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-white">
-                                {tr.title}
-                              </p>
-                              <p className="truncate text-xs text-neutral-400">
-                                {tr.sourceType === "local" ? "Offline" : "Lagu"} · {tr.artist}
-                              </p>
+                        {dropdownTracks.map((tr) => {
+                          const liked = favoriteTrackIds.has(tr.id);
+                          return (
+                            <div
+                              key={`top_drop_${tr.id}`}
+                              className="flex w-full items-center gap-2 rounded-lg p-1.5 hover:bg-white/10 transition-colors"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeProfile && searchQuery.trim()) {
+                                    setRecentSearches(
+                                      saveRecentSearch(activeProfile.id, tr.title)
+                                    );
+                                  }
+                                  setDesktopSearchFocused(false);
+                                  handlePlayTrack(tr, undefined, { smartRadio: true });
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-3 p-0.5 text-left"
+                              >
+                                <img
+                                  src={tr.coverUrl || DEFAULT_COVER_IMAGE}
+                                  alt={tr.title}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                                  }}
+                                  className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-semibold text-white">
+                                    {tr.title}
+                                  </p>
+                                  <p className="truncate text-xs text-neutral-400">
+                                    {tr.sourceType === "local" ? "Offline" : "Lagu"} · {tr.artist}
+                                  </p>
+                                </div>
+                                <Play className="h-4 w-4 text-[#1ED760] shrink-0" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleFavorite(tr);
+                                }}
+                                aria-label={liked ? "Hapus dari favorit" : "Sukai lagu"}
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-white shrink-0"
+                              >
+                                {liked ? (
+                                  <Heart className="h-4 w-4 fill-[#1DB954] text-[#1DB954]" />
+                                ) : (
+                                  <Plus className="h-4 w-4" />
+                                )}
+                              </button>
                             </div>
-                            <Play className="h-4 w-4 text-[#1ED760] shrink-0" />
-                          </button>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </>

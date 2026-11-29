@@ -15,6 +15,7 @@ import { QueuePanel } from "./QueuePanel";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
 import { getLyrics, saveLyrics } from "../services/db";
 import { getActiveLyricIndex, parseLyrics } from "../services/lrcParser";
+import { fetchLyricsWithVercelFallback } from "./LyricsPanel";
 
 export type RightSidebarTab = "now" | "eq" | "queue";
 
@@ -99,20 +100,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
       setLyricsRaw("");
       if (!navigator.onLine || !track.title) return;
       try {
-        const params = new URLSearchParams({
-          title: track.title,
-          artist: track.artist || "",
-        });
-        if (track.duration > 0) params.set("duration", String(Math.round(track.duration)));
-        const resp = await fetch(`/api/online/lyrics?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!resp.ok) return;
-        const data = (await resp.json()) as {
-          syncedLyrics?: string | null;
-          plainLyrics?: string | null;
-        };
-        const found = data.syncedLyrics || data.plainLyrics || "";
+        const found = await fetchLyricsWithVercelFallback(track, controller.signal);
         if (mounted && found) {
           setLyricsRaw(found);
           void saveLyrics(track.id, found);

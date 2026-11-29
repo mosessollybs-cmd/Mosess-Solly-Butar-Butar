@@ -106,3 +106,27 @@ input[type="range"].aura-range::-moz-range-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes aura-dot-pulse {
+  0%,
+  100% {
+    transform: scale(0.85);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+.aura-dot-1 {
+  animation: aura-dot-pulse 1.35s ease-in-out infinite;
+}
+
+.aura-dot-2 {
+  animation: aura-dot-pulse 1.35s ease-in-out 0.24s infinite;
+}
+
+.aura-dot-3 {
+  animation: aura-dot-pulse 1.35s ease-in-out 0.48s infinite;
+}

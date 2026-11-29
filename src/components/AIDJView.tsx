@@ -9,13 +9,15 @@ import type {
 import { runOfflineMoodDJ } from "../services/audioAnalyzer";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { searchFullTracks } from "../services/musicApi";
+import type { PlayTrackOptions } from "../hooks/useAuraPlayer";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
 
 interface AIDJViewProps {
   localTracks: Track[];
-  onPlayTrack: (track: Track, queue?: Track[]) => void;
+  onPlayTrack: (track: Track, queue?: Track[], options?: PlayTrackOptions) => void;
   onApplyEQPreset: (preset: Exclude<EQPresetName, "Custom">) => void;
 }
 
@@ -156,25 +158,17 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
     setResolvingRecKey(key);
     setErrorMsg(null);
     try {
-      const q = rec.searchQuery || `${rec.title} ${rec.artist}`;
-      const resp = await fetch(`/api/online/search?q=${encodeURIComponent(q)}`);
-      if (!resp.ok) throw new Error("Gagal mencari lagu");
-      const data = (await resp.json()) as { tracks?: Track[] };
-      const candidates = (data.tracks || []).map((t) => ({
-        ...t,
-        addedAt: Date.now(),
-      }));
+      const q = `${rec.title} ${rec.artist}`.trim();
+      const candidates = await searchFullTracks(q, 5);
       if (candidates.length === 0) {
-        throw new Error(`Audio resmi untuk "${rec.title}" belum ditemukan.`);
+        throw new Error(`Audio penuh untuk "${rec.title}" belum ditemukan.`);
       }
       const primary: Track = {
         ...candidates[0],
-        title: rec.title,
-        artist: rec.artist,
         bpm: rec.bpmEstimate || candidates[0].bpm,
         searchQuery: q,
       };
-      onPlayTrack(primary, [primary, ...candidates.slice(1, 4)]);
+      onPlayTrack(primary, undefined, { smartRadio: true });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal memutar rekomendasi");
     } finally {

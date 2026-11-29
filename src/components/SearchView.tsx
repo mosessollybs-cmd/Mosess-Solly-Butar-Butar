@@ -17,6 +17,7 @@ import type {
 import { MemoTrackRow } from "./MemoTrackRow";
 import { chartItemToTrack } from "./HomeView";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import type { PlayTrackOptions } from "../hooks/useAuraPlayer";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
@@ -91,7 +92,7 @@ interface SearchViewProps {
   onClearSearch: () => void;
   onPlayUrl: (url: string) => Promise<void>;
   onImportFiles: (files: FileList | File[]) => void;
-  onPlayTrack: (track: Track, list?: Track[]) => void;
+  onPlayTrack: (track: Track, list?: Track[], options?: PlayTrackOptions) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onSaveOffline: (track: Track) => void;
@@ -168,11 +169,14 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
     );
   }, [curatedTracks, searchQuery]);
 
+  const hasQuery = searchQuery.trim().length > 0;
+
   const visibleSearchResults = useMemo(() => {
     const live = searchResults.filter((t) => !hiddenTrackIds.has(t.id));
     if (live.length > 0) return live;
-    return matchingCuratedTracks;
-  }, [searchResults, hiddenTrackIds, matchingCuratedTracks]);
+    if (isSearchingOnline) return matchingCuratedTracks;
+    return [];
+  }, [searchResults, hiddenTrackIds, isSearchingOnline, matchingCuratedTracks]);
 
   const handleFolderPick = async () => {
     const win = window as unknown as {
@@ -361,7 +365,16 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
       {isSearchingOnline && visibleSearchResults.length === 0 && matchingLocalTracks.length === 0 ? (
         <div className="flex items-center justify-center gap-2 rounded-xl bg-[#181818] py-10 text-xs font-medium text-neutral-300">
           <Loader2 className="h-5 w-5 animate-spin text-[#1DB954]" />
-          <span>Mencari lagu original resmi (Official Audio / Topic)...</span>
+          <span>Mencari lagu original resmi...</span>
+        </div>
+      ) : hasQuery && visibleSearchResults.length === 0 && matchingLocalTracks.length === 0 ? (
+        <div className="rounded-xl bg-[#181818] p-8 text-center space-y-2">
+          <p className="text-sm font-semibold text-neutral-200">
+            Tidak ditemukan lagu untuk &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+          <p className="text-xs text-neutral-400">
+            Coba ketik judul lagu atau nama artis lain, lalu tekan Enter.
+          </p>
         </div>
       ) : visibleSearchResults.length > 0 || matchingLocalTracks.length > 0 ? (
         <div className="space-y-5">
@@ -393,7 +406,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white">
-                  Hasil Pencarian Resmi ({visibleSearchResults.length})
+                  Hasil Pencarian ({visibleSearchResults.length})
                 </h2>
                 <button
                   type="button"
@@ -413,7 +426,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                   isDownloading={downloadingTrackId === track.id}
                   allowHide
                   playlists={playlists}
-                  onPlay={(t) => onPlayTrack(t, visibleSearchResults)}
+                  onPlay={(t) => onPlayTrack(t, undefined, { smartRadio: true })}
                   onToggleFavorite={onToggleFavorite}
                   onAddToQueue={onAddToQueue}
                   onSaveOffline={onSaveOffline}
