@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'AURA SOUND',
-          short_name: 'AURA SOUND',
-          description: 'Hybrid Offline & Online Hi-Fi Music Player with AI Mood DJ & 5-Band Equalizer.',
+          name: 'Spitifi',
+          short_name: 'Spitifi',
+          description: 'Spitifi — Hybrid Offline & Online Hi-Fi Music Player with 5-Band Equalizer & Live Lyrics.',
           theme_color: '#0B0F14',
           background_color: '#0B0F14',
           display: 'standalone',

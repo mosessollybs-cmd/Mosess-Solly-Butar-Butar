@@ -90,10 +90,14 @@ function createSessionToken(): string {
 export async function createProfileAndLogin(params: {
   username: string;
   avatarUrl: string;
-  pin?: string;
+  pin: string;
 }): Promise<UserProfile> {
-  const cleanName = params.username.trim().slice(0, 40) || "Pendengar Aura";
-  const pinHash = params.pin?.trim() ? await hashPin(params.pin.trim()) : undefined;
+  const cleanName = params.username.trim().slice(0, 40) || "Pendengar Spitifi";
+  const normalizedPassword = params.pin.trim();
+  if (normalizedPassword.length < 4) {
+    throw new Error("Password wajib diisi minimal 4 karakter.");
+  }
+  const pinHash = await hashPin(normalizedPassword);
 
   const profile: UserProfile = {
     id: `prof_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -128,7 +132,7 @@ export async function loginExistingProfile(
   if (target.pinHash) {
     const candidateHash = await hashPin(pinInput || "");
     if (candidateHash !== target.pinHash) {
-      return { ok: false, error: "PIN yang dimasukkan belum sesuai." };
+      return { ok: false, error: "Password yang dimasukkan belum sesuai." };
     }
   }
 

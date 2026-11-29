@@ -171,11 +171,11 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
     ? track.sourceType === "local"
       ? "Pustaka Offline"
       : track.album || "Official Studio Audio"
-    : "AURA SOUND";
+    : "Spitifi";
 
   const handleShare = async () => {
     if (!track) return;
-    const shareText = `Mendengarkan "${track.title}" oleh ${track.artist} di AURA SOUND`;
+    const shareText = `Mendengarkan "${track.title}" oleh ${track.artist} di Spitifi`;
     if (navigator.share) {
       try {
         await navigator.share({ title: track.title, text: shareText });
@@ -200,7 +200,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
       style={{
         background: `linear-gradient(180deg, ${ambientColor || "#1E3A2F"} 0%, #121212 72%)`,
       }}
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto text-white"
+      className="spitifi-fade-in fixed inset-0 z-50 flex flex-col overflow-y-auto text-white"
     >
       {/* Top Row: Down Arrow, Source Title, Three-Dots Menu */}
       <header className="relative mx-auto flex w-full max-w-md shrink-0 items-center justify-between gap-3 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
@@ -327,7 +327,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               <div className="relative h-56 w-56 sm:h-72 sm:w-72 mx-auto shrink-0 overflow-hidden rounded-2xl bg-[#181818] shadow-2xl">
                 <img
                   src={cover}
-                  alt={track ? track.title : "AURA SOUND"}
+                  alt={track ? track.title : "Spitifi"}
                   referrerPolicy="no-referrer"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
@@ -396,19 +396,10 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 {track ? track.title : "Siap Memutar"}
               </h2>
               <p className="mt-0.5 truncate text-sm font-medium text-neutral-300">
-                {track ? track.artist : "AURA SOUND"}
+                {track ? track.artist : "Spitifi"}
               </p>
-              {track && audioMode === "synth-fallback" && (
-                <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shrink-0" />
-                  <span className="truncate">
-                    Mode Audio Cadangan Aktif
-                    {audioStatusReason ? ` · ${audioStatusReason}` : ""}
-                  </span>
-                </p>
-              )}
-              {track && audioMode !== "synth-fallback" && audioStatusReason && (
-                <p className="mt-1 truncate text-[11px] font-medium text-[#1ED760]">
+              {track && audioStatusReason && (
+                <p className="mt-1 truncate text-[11px] font-medium text-amber-300">
                   {audioStatusReason}
                 </p>
               )}

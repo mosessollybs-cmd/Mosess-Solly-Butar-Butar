@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Disc3,
@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   Search,
+  Shuffle,
   Trash2,
   Upload,
   User,
@@ -20,7 +21,7 @@ import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
 
 type LibraryFilter = "Semua" | "Playlist" | "Album" | "Artis" | "File Offline";
 
-type ActiveCollection =
+export type ActiveCollection =
   | { kind: "favorites" }
   | { kind: "offline" }
   | { kind: "playlist"; id: string }
@@ -37,15 +38,22 @@ interface LibraryViewProps {
   favoriteTrackIds: Set<string>;
   offlineTrackIds: Set<string>;
   currentTrackId?: string;
+  isPlaying: boolean;
+  initialCollection?: ActiveCollection;
   downloadingTrackId: string | null;
   importProgress: { current: number; total: number; fileName: string } | null;
   onImportFiles: (files: FileList | File[]) => void;
   onPlayTrack: (track: Track, list?: Track[]) => void;
+  onShufflePlay: (tracks: Track[]) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onSaveOffline: (track: Track) => void;
   onDeleteLocalTrack: (id: string) => void;
-  onCreatePlaylist: (name: string) => void;
+  onCreatePlaylist: (params: {
+    name: string;
+    description?: string;
+    colorHex?: string;
+  }) => void;
   onDeletePlaylist: (id: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
@@ -60,10 +68,13 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   favoriteTrackIds,
   offlineTrackIds,
   currentTrackId,
+  isPlaying,
+  initialCollection = null,
   downloadingTrackId,
   importProgress,
   onImportFiles,
   onPlayTrack,
+  onShufflePlay,
   onToggleFavorite,
   onAddToQueue,
   onSaveOffline,
@@ -79,7 +90,13 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
-  const [activeCollection, setActiveCollection] = useState<ActiveCollection>(null);
+  const [newPlaylistDesc, setNewPlaylistDesc] = useState("");
+  const [newPlaylistColor, setNewPlaylistColor] = useState("#1E3A2F");
+  const [activeCollection, setActiveCollection] = useState<ActiveCollection>(initialCollection);
+
+  useEffect(() => {
+    setActiveCollection(initialCollection);
+  }, [initialCollection]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -172,14 +189,21 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
     } else if (activeCollection.kind === "playlist") {
       const pl = playlists.find((p) => p.id === activeCollection.id);
       title = pl?.name || "Playlist";
-      tracks = pl
-        ? pl.trackIds
-            .map((id) => allKnownTracks.find((t) => t.id === id))
-            .filter((t): t is Track => Boolean(t))
-        : [];
-      subtitle = `${profile.username} · ${tracks.length} lagu`;
+      if (pl) {
+        const fromIds = pl.trackIds
+          .map(
+            (id) =>
+              allKnownTracks.find((t) => t.id === id) ||
+              pl.cachedTracks?.find((t) => t.id === id)
+          )
+          .filter((t): t is Track => Boolean(t));
+        tracks = fromIds.length > 0 ? fromIds : pl.cachedTracks || [];
+      }
+      subtitle = pl?.description
+        ? `${pl.description} · ${tracks.length} lagu`
+        : `${profile.username} · ${tracks.length} lagu`;
       isPlaylistId = pl?.id;
-      coverArt = tracks[0]?.coverUrl || null;
+      coverArt = pl?.coverUrl || tracks[0]?.coverUrl || null;
     } else if (activeCollection.kind === "album") {
       const group = albumGroups.find((a) => a.name === activeCollection.name);
       title = activeCollection.name;
@@ -256,17 +280,28 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
             </div>
           </div>
 
-          {/* Primary Play + Offline Upload Controls */}
+          {/* Primary Play + Shuffle + Offline Upload Controls */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {tracks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onPlayTrack(tracks[0], tracks)}
-                aria-label="Putar semua"
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1DB954] text-[#121212] shadow-xl hover:scale-105 hover:bg-[#1ED760] active:scale-95 transition-transform"
-              >
-                <Play className="ml-0.5 h-5 w-5 fill-current" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onPlayTrack(tracks[0], tracks)}
+                  aria-label="Putar semua"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-extrabold text-[#121212] shadow-xl hover:scale-105 hover:bg-[#1ED760] active:scale-95 transition-transform"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Putar Semua</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onShufflePlay(tracks)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#303030]"
+                >
+                  <Shuffle className="h-4 w-4 text-[#1ED760]" />
+                  <span>Acak</span>
+                </button>
+              </>
             )}
 
             {isOfflineCollection && (
@@ -341,6 +376,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 rank={idx + 1}
                 showAlbumColumn
                 isActive={track.id === currentTrackId}
+                isPlaying={isPlaying}
                 isFavorite={favoriteTrackIds.has(track.id)}
                 isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                 isDownloading={downloadingTrackId === track.id}
@@ -495,35 +531,64 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
           onSubmit={(e) => {
             e.preventDefault();
             if (!newPlaylistName.trim()) return;
-            onCreatePlaylist(newPlaylistName.trim());
+            onCreatePlaylist({
+              name: newPlaylistName.trim(),
+              description: newPlaylistDesc.trim() || undefined,
+              colorHex: newPlaylistColor,
+            });
             setNewPlaylistName("");
+            setNewPlaylistDesc("");
             setShowCreateModal(false);
           }}
-          className="rounded-xl bg-[#222222] p-4 space-y-3"
+          className="spitifi-fade-in rounded-xl border border-white/10 bg-[#222222] p-4 space-y-3"
         >
           <p className="text-sm font-bold text-white">Buat Playlist Baru</p>
           <input
             type="text"
             autoFocus
+            required
             value={newPlaylistName}
             onChange={(e) => setNewPlaylistName(e.target.value)}
-            placeholder="Misal: Malam Santai, Gym Workout..."
+            placeholder="Nama playlist (misal: Malam Santai, House Club)..."
             className="w-full rounded-lg bg-[#121212] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#1DB954]"
           />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(false)}
-              className="rounded-full px-4 py-1.5 text-xs font-semibold text-neutral-300 hover:text-white"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760]"
-            >
-              Buat
-            </button>
+          <input
+            type="text"
+            value={newPlaylistDesc}
+            onChange={(e) => setNewPlaylistDesc(e.target.value)}
+            placeholder="Deskripsi singkat (opsional)..."
+            className="w-full rounded-lg bg-[#121212] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#1DB954]"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              {["#1E3A2F", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setNewPlaylistColor(hex)}
+                  style={{ backgroundColor: hex }}
+                  aria-label={`Pilih warna ${hex}`}
+                  className={`h-6 w-6 rounded-full border-2 transition ${
+                    newPlaylistColor === hex ? "border-white scale-110" : "border-transparent"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-full px-4 py-1.5 text-xs font-semibold text-neutral-300 hover:text-white"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760]"
+              >
+                Buat
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -603,7 +668,10 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
           playlists
             .filter((pl) => !q || pl.name.toLowerCase().includes(q))
             .map((pl) => {
-              const firstTrack = allKnownTracks.find((t) => pl.trackIds.includes(t.id));
+              const firstTrack =
+                allKnownTracks.find((t) => pl.trackIds.includes(t.id)) ||
+                pl.cachedTracks?.[0];
+              const thumb = pl.coverUrl || firstTrack?.coverUrl;
               return (
                 <div
                   key={pl.id}
@@ -614,17 +682,20 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                     onClick={() => setActiveCollection({ kind: "playlist", id: pl.id })}
                     className="flex min-w-0 flex-1 items-center gap-3.5 text-left"
                   >
-                    {firstTrack?.coverUrl ? (
+                    {thumb ? (
                       <img
-                        src={firstTrack.coverUrl}
+                        src={thumb}
                         alt={pl.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         className="h-14 w-14 rounded-md object-cover shrink-0 bg-[#282828]"
                       />
                     ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-md bg-[#282828] shrink-0">
-                        <ListMusic className="h-6 w-6 text-neutral-400" />
+                      <div
+                        style={pl.colorHex ? { backgroundColor: pl.colorHex } : undefined}
+                        className="flex h-14 w-14 items-center justify-center rounded-md bg-[#282828] shrink-0"
+                      >
+                        <ListMusic className="h-6 w-6 text-white/80" />
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
@@ -716,6 +787,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 key={`lib_off_${track.id}`}
                 track={track}
                 isActive={track.id === currentTrackId}
+                isPlaying={isPlaying}
                 isFavorite={favoriteTrackIds.has(track.id)}
                 isOfflineSaved
                 isDownloading={false}

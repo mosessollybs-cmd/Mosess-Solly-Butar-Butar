@@ -5,7 +5,8 @@ export type OnlineGenreCategory =
   | "Pop Barat"
   | "Hip-Hop"
   | "Indo Santai"
-  | "Nge-Beat / Workout";
+  | "Nge-Beat / Workout"
+  | "House Music";
 
 export type OnlineGenreFilter = "Semua Hits" | OnlineGenreCategory;
 
@@ -14,6 +15,7 @@ export type DynamicGenreFeedKey =
   | "indo-hits"
   | "indo-indie"
   | "global-pop-rnb"
+  | "house-music"
   | "phonk-electronic"
   | "chill-night"
   | "angel-gerxmvp";
@@ -55,8 +57,23 @@ export interface Playlist {
   profileId?: string;
   name: string;
   description?: string;
+  coverUrl?: string;
+  colorHex?: string;
+  savedMixId?: string;
   trackIds: string[];
+  cachedTracks?: Track[];
   createdAt: number;
+}
+
+export interface SearchMixPlaylist {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string;
+  creator: string;
+  badgeLabel: string;
+  colorHex?: string;
+  tracks: Track[];
 }
 
 export interface SavedOnlineRecord extends Track {

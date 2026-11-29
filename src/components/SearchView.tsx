@@ -12,11 +12,13 @@ import type {
   ChartTrack,
   OnlineGenreCategory,
   Playlist,
+  SearchMixPlaylist,
   Track,
 } from "../types/music";
 import { MemoTrackRow } from "./MemoTrackRow";
 import { chartItemToTrack } from "./HomeView";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { buildSearchMixPlaylists } from "../services/musicApi";
 import type { PlayTrackOptions } from "../hooks/useAuraPlayer";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
@@ -60,10 +62,17 @@ const GENRE_TILES: GenreTile[] = [
     fallbackArt: DEFAULT_COVER_IMAGE,
   },
   {
+    id: "house-music",
+    label: "House Music",
+    category: "House Music",
+    bgColor: "#0D7377", // Deep Emerald Teal
+    fallbackArt: moodBeatPulse,
+  },
+  {
     id: "workout",
     label: "Phonk & Nge-Beat",
     category: "Nge-Beat / Workout",
-    bgColor: "#0D7377", // Teal
+    bgColor: "#14532D", // Dark Green
     fallbackArt: moodBeatPulse,
   },
   {
@@ -84,6 +93,7 @@ interface SearchViewProps {
   favoriteTrackIds: Set<string>;
   offlineTrackIds: Set<string>;
   currentTrackId?: string;
+  isPlaying: boolean;
   downloadingTrackId: string | null;
   searchQuery: string;
   searchResults: Track[];
@@ -94,6 +104,7 @@ interface SearchViewProps {
   onSubmitSearch: (q: string) => void;
   onLoadMoreSearch: () => void;
   onClearSearch: () => void;
+  onOpenMixPlaylist: (mix: SearchMixPlaylist) => void;
   onPlayUrl: (url: string) => Promise<void>;
   onImportFiles: (files: FileList | File[]) => void;
   onPlayTrack: (track: Track, list?: Track[], options?: PlayTrackOptions) => void;
@@ -113,6 +124,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   favoriteTrackIds,
   offlineTrackIds,
   currentTrackId,
+  isPlaying,
   downloadingTrackId,
   searchQuery,
   searchResults,
@@ -123,6 +135,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   onSubmitSearch,
   onLoadMoreSearch,
   onClearSearch,
+  onOpenMixPlaylist,
   onPlayUrl,
   onImportFiles,
   onPlayTrack,
@@ -195,6 +208,14 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
     }
     return merged;
   }, [hasQuery, searchResults, hiddenTrackIds, matchingCuratedTracks]);
+
+  const searchMixPlaylists = useMemo(
+    () =>
+      hasQuery
+        ? buildSearchMixPlaylists(searchQuery, visibleSearchResults, curatedTracks)
+        : [],
+    [hasQuery, searchQuery, visibleSearchResults, curatedTracks]
+  );
 
   const handleFolderPick = async () => {
     const win = window as unknown as {
@@ -403,20 +424,64 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
               </h2>
               {matchingLocalTracks.map((track) => (
                 <MemoTrackRow
-                  key={`sr_loc_${track.id}`}
-                  track={track}
-                  isActive={track.id === currentTrackId}
-                  isFavorite={favoriteTrackIds.has(track.id)}
-                  isOfflineSaved
-                  isDownloading={false}
-                  canDeleteLocal
-                  playlists={playlists}
-                  onPlay={(t) => onPlayTrack(t, matchingLocalTracks)}
-                  onToggleFavorite={onToggleFavorite}
-                  onAddToQueue={onAddToQueue}
-                  onAddTrackToPlaylist={onAddTrackToPlaylist}
-                />
-              ))}
+                    key={`sr_loc_${track.id}`}
+                    track={track}
+                    isActive={track.id === currentTrackId}
+                    isPlaying={isPlaying}
+                    isFavorite={favoriteTrackIds.has(track.id)}
+                    isOfflineSaved
+                    isDownloading={false}
+                    canDeleteLocal
+                    playlists={playlists}
+                    onPlay={(t) => onPlayTrack(t, matchingLocalTracks)}
+                    onToggleFavorite={onToggleFavorite}
+                    onAddToQueue={onAddToQueue}
+                    onAddTrackToPlaylist={onAddTrackToPlaylist}
+                  />
+                ))}
+            </section>
+          )}
+
+          {/* Spotify-style Playlist & Mix Cards (Click Opens PlaylistDetailView, NEVER auto-plays) */}
+          {searchMixPlaylists.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-white">
+                  Playlist &amp; Mix
+                </h2>
+                <span className="text-[11px] text-neutral-400">
+                  Ketuk untuk buka daftar lagu
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                {searchMixPlaylists.map((mix) => (
+                  <button
+                    key={mix.id}
+                    type="button"
+                    onClick={() => onOpenMixPlaylist(mix)}
+                    className="group flex flex-col rounded-xl bg-[#181818] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242424] hover:shadow-xl"
+                  >
+                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#282828] shadow-lg">
+                      <img
+                        src={mix.coverUrl || DEFAULT_COVER_IMAGE}
+                        alt={mix.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                        }}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                    <p className="mt-2.5 truncate text-sm font-bold text-white">
+                      {mix.title}
+                    </p>
+                    <p className="mt-0.5 line-clamp-1 text-xs text-neutral-400">
+                      {mix.badgeLabel} · {mix.tracks.length} lagu
+                    </p>
+                  </button>
+                ))}
+              </div>
             </section>
           )}
 
@@ -424,7 +489,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white">
-                  Hasil Pencarian Global ({visibleSearchResults.length}
+                  Lagu ({visibleSearchResults.length}
                   {isSearchingOnline ? "+" : ""})
                 </h2>
                 <button
@@ -441,6 +506,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     key={`sr_on_${track.id}`}
                     track={track}
                     isActive={track.id === currentTrackId}
+                    isPlaying={isPlaying}
                     isFavorite={favoriteTrackIds.has(track.id)}
                     isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                     isDownloading={downloadingTrackId === track.id}
@@ -506,6 +572,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                 track={track}
                 rank={idx + 1}
                 isActive={track.id === currentTrackId}
+                isPlaying={isPlaying}
                 isFavorite={favoriteTrackIds.has(track.id)}
                 isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                 isDownloading={downloadingTrackId === track.id}
@@ -529,17 +596,29 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {GENRE_TILES.map((tile) => {
-                const matchingArt =
-                  curatedTracks.find(
-                    (t) => tile.category === "Semua" || t.moodCategory === tile.category
-                  )?.coverUrl || tile.fallbackArt;
+                const matchingTracks =
+                  tile.category === "Semua"
+                    ? curatedTracks
+                    : curatedTracks.filter((t) => t.moodCategory === tile.category);
+                const matchingArt = matchingTracks[0]?.coverUrl || tile.fallbackArt;
                 return (
                   <button
                     key={tile.id}
                     type="button"
-                    onClick={() => setSelectedGenre(tile)}
+                    onClick={() =>
+                      onOpenMixPlaylist({
+                        id: `genre_mix_${tile.id}`,
+                        title: tile.label,
+                        description: `Kumpulan lagu resmi bergenre ${tile.label}.`,
+                        coverUrl: matchingArt,
+                        creator: "Spitifi Genre",
+                        badgeLabel: "Playlist Genre",
+                        colorHex: tile.bgColor,
+                        tracks: matchingTracks,
+                      })
+                    }
                     style={{ backgroundColor: tile.bgColor }}
-                    className="relative h-24 sm:h-28 overflow-hidden rounded-xl p-3.5 text-left transition-transform active:scale-[0.98]"
+                    className="relative h-24 sm:h-28 overflow-hidden rounded-xl p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
                   >
                     <span className="relative z-10 block max-w-[70%] text-sm sm:text-base font-extrabold leading-tight text-white">
                       {tile.label}
@@ -588,6 +667,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                       track={track}
                       rank={idx + 1}
                       isActive={track.id === currentTrackId}
+                      isPlaying={isPlaying}
                       isFavorite={favoriteTrackIds.has(track.id)}
                       isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                       isDownloading={downloadingTrackId === track.id}

@@ -228,21 +228,74 @@ export async function removeSavedOnlineTrack(trackId: string, profileId?: string
   }
 }
 
+const PLAYLISTS_STORAGE_PREFIX = "spitifi_playlists_v1_";
+
+function getPlaylistsStorageKey(profileId?: string): string {
+  return `${PLAYLISTS_STORAGE_PREFIX}${profileId || "default"}`;
+}
+
+function readPlaylistsLocalStorage(profileId?: string): Playlist[] {
+  try {
+    const raw = localStorage.getItem(getPlaylistsStorageKey(profileId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? (parsed as Playlist[]).filter((p) => Boolean(p && p.id && p.name))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePlaylistsLocalStorage(playlists: Playlist[], profileId?: string): void {
+  try {
+    localStorage.setItem(getPlaylistsStorageKey(profileId), JSON.stringify(playlists));
+  } catch {
+    // ignore quota error
+  }
+}
+
 export async function savePlaylist(playlist: Playlist, profileId?: string): Promise<void> {
-  await withStore(STORE_PLAYLISTS, "readwrite", (store) =>
-    store.put({ ...playlist, profileId: playlist.profileId || profileId })
-  );
+  const pid = playlist.profileId || profileId;
+  const normalized: Playlist = { ...playlist, profileId: pid };
+  const existing = readPlaylistsLocalStorage(pid).filter((p) => p.id !== normalized.id);
+  writePlaylistsLocalStorage([normalized, ...existing], pid);
+
+  try {
+    await withStore(STORE_PLAYLISTS, "readwrite", (store) => store.put(normalized));
+  } catch {
+    // localStorage remains persisted
+  }
 }
 
 export async function getAllPlaylists(profileId?: string): Promise<Playlist[]> {
-  const rows = await withStore<Playlist[]>(STORE_PLAYLISTS, "readonly", (store) => store.getAll());
-  return rows
-    .filter((p) => !profileId || p.profileId === profileId || !p.profileId)
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const localPls = readPlaylistsLocalStorage(profileId);
+  try {
+    const rows = await withStore<Playlist[]>(STORE_PLAYLISTS, "readonly", (store) => store.getAll());
+    const idbPls = rows.filter((p) => !profileId || p.profileId === profileId || !p.profileId);
+
+    const byId = new Map<string, Playlist>();
+    for (const p of [...localPls, ...idbPls]) {
+      if (!byId.has(p.id)) byId.set(p.id, p);
+    }
+    const merged = Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+    if (merged.length > 0 && localPls.length === 0) {
+      writePlaylistsLocalStorage(merged, profileId);
+    }
+    return merged;
+  } catch {
+    return localPls.sort((a, b) => b.createdAt - a.createdAt);
+  }
 }
 
-export async function deletePlaylist(id: string): Promise<void> {
-  await withStore(STORE_PLAYLISTS, "readwrite", (store) => store.delete(id));
+export async function deletePlaylist(id: string, profileId?: string): Promise<void> {
+  const remaining = readPlaylistsLocalStorage(profileId).filter((p) => p.id !== id);
+  writePlaylistsLocalStorage(remaining, profileId);
+  try {
+    await withStore(STORE_PLAYLISTS, "readwrite", (store) => store.delete(id));
+  } catch {
+    // localStorage already updated
+  }
 }
 
 export async function saveLyrics(trackId: string, lyrics: string): Promise<void> {

@@ -1,5 +1,15 @@
 import React, { useRef, useState } from "react";
-import { ArrowRight, Camera, Disc3, Lock, Plus, ShieldCheck, UserCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  Disc3,
+  Eye,
+  EyeOff,
+  Lock,
+  Plus,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react";
 import type { UserProfile } from "../types/music";
 import {
   AVATAR_OPTIONS,
@@ -23,10 +33,12 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
   const [username, setUsername] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState<string>(AVATAR_OPTIONS[0].url);
   const [pin, setPin] = useState("");
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<UserProfile | null>(
     existingProfiles[0] ?? null
   );
   const [loginPin, setLoginPin] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -47,17 +59,21 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
       setError("Masukkan nama tampilan terlebih dahulu.");
       return;
     }
+    if (pin.trim().length < 4) {
+      setError("Password wajib diisi minimal 4 karakter.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const profile = await createProfileAndLogin({
         username: username.trim(),
         avatarUrl: selectedAvatar,
-        pin: pin.trim() || undefined,
+        pin: pin.trim(),
       });
       onAuthenticated(profile);
-    } catch {
-      setError("Gagal membuat profil. Coba ulangi.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuat profil. Coba ulangi.");
     } finally {
       setBusy(false);
     }
@@ -89,10 +105,10 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div>
             <span className="text-lg font-extrabold tracking-[0.14em] text-white">
-              AURA SOUND
+              Spitifi
             </span>
             <p className="mt-1 text-xs text-neutral-400">
-              Masuk sekali untuk menyimpan Favorit, Playlist, dan Equalizer pribadimu selamanya
+              Masuk sekali untuk menyimpan Favorit, Playlist, dan Equalizer pribadimu permanen
             </p>
           </div>
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#121212] shrink-0">
@@ -165,7 +181,7 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
                         {prof.username}
                       </p>
                       <p className="text-xs text-neutral-400">
-                        {prof.pinHash ? "Dilindungi PIN" : "Masuk langsung otomatis"}
+                        {prof.pinHash ? "Dilindungi Password" : "Masuk langsung otomatis"}
                       </p>
                     </div>
                     {prof.pinHash ? (
@@ -187,21 +203,36 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
                 className="space-y-3 rounded-xl bg-[#121212] p-4"
               >
                 <label className="block text-xs font-semibold text-neutral-300">
-                  Masukkan PIN untuk {selectedProfile.username}
+                  Masukkan Password untuk {selectedProfile.username}
                 </label>
                 <div className="flex gap-2">
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={loginPin}
-                    onChange={(e) => setLoginPin(e.target.value)}
-                    placeholder="PIN profil..."
-                    className="font-mono-tabular min-w-0 flex-1 rounded-lg border border-white/10 bg-[#222222] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
-                  />
+                  <div className="relative min-w-0 flex-1">
+                    <input
+                      type={showLoginPassword ? "text" : "password"}
+                      required
+                      minLength={4}
+                      maxLength={64}
+                      value={loginPin}
+                      onChange={(e) => setLoginPin(e.target.value)}
+                      placeholder="Password akun..."
+                      className="w-full rounded-lg border border-white/10 bg-[#222222] py-2.5 pl-3.5 pr-10 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      aria-label={showLoginPassword ? "Sembunyikan password" : "Lihat password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                   <button
                     type="submit"
-                    disabled={busy || !loginPin.trim()}
+                    disabled={busy || loginPin.trim().length < 4}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-bold text-[#121212] transition hover:bg-[#1ED760] disabled:opacity-50"
                   >
                     <span>Masuk</span>
@@ -309,18 +340,33 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
                 htmlFor="aura-pin"
                 className="block text-xs font-semibold text-neutral-200"
               >
-                PIN Keamanan (Opsional)
+                Password Akun (Wajib, min. 4 karakter)
               </label>
-              <input
-                id="aura-pin"
-                type="password"
-                inputMode="numeric"
-                maxLength={8}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="Kosongkan untuk akses otomatis cepat"
-                className="font-mono-tabular mt-2 w-full rounded-lg border border-white/10 bg-[#121212] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
-              />
+              <div className="relative mt-2">
+                <input
+                  id="aura-pin"
+                  type={showCreatePassword ? "text" : "password"}
+                  required
+                  minLength={4}
+                  maxLength={64}
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="Buat password akun kamu..."
+                  className="w-full rounded-lg border border-white/10 bg-[#121212] py-2.5 pl-3.5 pr-10 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePassword((v) => !v)}
+                  aria-label={showCreatePassword ? "Sembunyikan password" : "Lihat password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+                >
+                  {showCreatePassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -331,7 +377,7 @@ export const ProfileAuthModal: React.FC<ProfileAuthModalProps> = ({
 
             <button
               type="submit"
-              disabled={busy || !username.trim()}
+              disabled={busy || !username.trim() || pin.trim().length < 4}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1DB954] py-3 text-sm font-bold text-[#121212] transition hover:bg-[#1ED760] disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />

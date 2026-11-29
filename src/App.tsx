@@ -28,6 +28,7 @@ import type {
   DynamicGenreFeedKey,
   Playlist,
   ProfileListeningStats,
+  SearchMixPlaylist,
   Track,
   UserProfile,
 } from "./types/music";
@@ -54,6 +55,7 @@ import {
   discoverDynamicFeed,
   fetchAngelAndTrendingShowcase,
   fetchHomePopularTracks,
+  hydrateMissingHDArtwork,
   searchFullTracks,
 } from "./services/musicApi";
 import {
@@ -73,7 +75,8 @@ import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { ProfileAuthModal } from "./components/ProfileAuthModal";
 import { HomeView, chartItemToTrack } from "./components/HomeView";
 import { SearchView } from "./components/SearchView";
-import { LibraryView } from "./components/LibraryView";
+import { LibraryView, type ActiveCollection } from "./components/LibraryView";
+import { PlaylistDetailView } from "./components/PlaylistDetailView";
 import { AIDJView } from "./components/AIDJView";
 import { ProfileSideDrawer } from "./components/ProfileSideDrawer";
 import { MobileBottomNav, type AppTabId } from "./components/MobileBottomNav";
@@ -241,6 +244,14 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTabId>("home");
   const [tabHistory, setTabHistory] = useState<AppTabId[]>(["home"]);
   const [tabHistoryIdx, setTabHistoryIdx] = useState(0);
+  const [activeMixPlaylist, setActiveMixPlaylist] = useState<SearchMixPlaylist | null>(null);
+  const [libraryInitialCollection, setLibraryInitialCollection] =
+    useState<ActiveCollection>(null);
+
+  const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
+  const [sidebarPlaylistName, setSidebarPlaylistName] = useState("");
+  const [sidebarPlaylistDesc, setSidebarPlaylistDesc] = useState("");
+  const [sidebarPlaylistColor, setSidebarPlaylistColor] = useState("#1E3A2F");
 
   const [leftSidebarExpanded, setLeftSidebarExpanded] = useState(false);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
@@ -274,6 +285,10 @@ export default function App() {
 
   const navigateTab = useCallback(
     (tab: AppTabId) => {
+      setActiveMixPlaylist(null);
+      if (tab !== "library") {
+        setLibraryInitialCollection(null);
+      }
       setActiveTab(tab);
       setTabHistory((prev) => {
         const current = prev[tabHistoryIdx];
@@ -415,6 +430,12 @@ export default function App() {
         setDynamicFeedTracks((prev) =>
           append ? deduplicateTracks([...prev, ...tracks], 500) : tracks
         );
+        void hydrateMissingHDArtwork(tracks, controller.signal, 10).then((hydrated) => {
+          if (controller.signal.aborted) return;
+          setDynamicFeedTracks((prev) =>
+            prev.map((item) => hydrated.find((h) => h.id === item.id) || item)
+          );
+        });
       } catch {
         // retain existing tracks cleanly
       } finally {
@@ -539,6 +560,12 @@ export default function App() {
         if (controller.signal.aborted) return;
         setSearchResults(tracks);
         setHasMoreSearchResults(tracks.length >= 15);
+        void hydrateMissingHDArtwork(tracks, controller.signal, 12).then((hydrated) => {
+          if (controller.signal.aborted) return;
+          setSearchResults((prev) =>
+            prev.map((item) => hydrated.find((h) => h.id === item.id) || item)
+          );
+        });
       } catch (err) {
         if (controller.signal.aborted) return;
         if (recordRecent) {
@@ -790,28 +817,64 @@ export default function App() {
   }, [activeProfile, showToast]);
 
   const handleCreatePlaylist = useCallback(
-    async (name: string) => {
+    async (params: {
+      name: string;
+      description?: string;
+      colorHex?: string;
+      coverUrl?: string;
+      tracks?: Track[];
+      savedMixId?: string;
+    }) => {
       if (!activeProfile) return;
+      const trackList = params.tracks || [];
       const pl: Playlist = {
         id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name,
-        trackIds: [],
+        name: params.name,
+        description: params.description,
+        colorHex: params.colorHex,
+        coverUrl: params.coverUrl || trackList[0]?.coverUrl,
+        savedMixId: params.savedMixId,
+        trackIds: trackList.map((t) => t.id),
+        cachedTracks: trackList.length > 0 ? trackList : undefined,
         createdAt: Date.now(),
         profileId: activeProfile.id,
       };
       await savePlaylist(pl, activeProfile.id);
       await reloadLibraryData();
-      showToast(`Playlist "${name}" dibuat.`);
+      showToast(`Playlist "${params.name}" disimpan ke Koleksi Kamu.`);
     },
     [activeProfile, reloadLibraryData, showToast]
   );
 
   const handleDeletePlaylist = useCallback(
     async (id: string) => {
-      await deletePlaylist(id);
+      await deletePlaylist(id, activeProfile?.id);
       await reloadLibraryData();
+      showToast("Playlist dihapus dari Koleksi Kamu.");
     },
-    [reloadLibraryData]
+    [activeProfile?.id, reloadLibraryData, showToast]
+  );
+
+  const handleToggleSaveMix = useCallback(
+    async (mix: SearchMixPlaylist) => {
+      if (!activeProfile) return;
+      const existing = playlists.find((p) => p.savedMixId === mix.id);
+      if (existing) {
+        await deletePlaylist(existing.id, activeProfile.id);
+        await reloadLibraryData();
+        showToast(`"${mix.title}" dihapus dari Koleksi Kamu.`);
+        return;
+      }
+      await handleCreatePlaylist({
+        name: mix.title,
+        description: mix.description,
+        colorHex: mix.colorHex,
+        coverUrl: mix.coverUrl,
+        tracks: mix.tracks,
+        savedMixId: mix.id,
+      });
+    },
+    [activeProfile, playlists, handleCreatePlaylist, reloadLibraryData, showToast]
   );
 
   const handleAddTrackToPlaylist = useCallback(
@@ -819,17 +882,23 @@ export default function App() {
       if (!activeProfile) return;
       const target = playlists.find((p) => p.id === playlistId);
       if (!target || target.trackIds.includes(trackId)) return;
+      const trackObj = allKnownTracks.find((t) => t.id === trackId);
+      const nextCached = trackObj
+        ? [...(target.cachedTracks || []).filter((t) => t.id !== trackId), trackObj]
+        : target.cachedTracks;
       await savePlaylist(
         {
           ...target,
           trackIds: [...target.trackIds, trackId],
+          cachedTracks: nextCached,
+          coverUrl: target.coverUrl || trackObj?.coverUrl,
         },
         activeProfile.id
       );
       await reloadLibraryData();
       showToast(`Ditambahkan ke "${target.name}".`);
     },
-    [activeProfile, playlists, reloadLibraryData, showToast]
+    [activeProfile, allKnownTracks, playlists, reloadLibraryData, showToast]
   );
 
   const handleRemoveTrackFromPlaylist = useCallback(
@@ -841,6 +910,7 @@ export default function App() {
         {
           ...target,
           trackIds: target.trackIds.filter((id) => id !== trackId),
+          cachedTracks: target.cachedTracks?.filter((t) => t.id !== trackId),
         },
         activeProfile.id
       );
@@ -900,6 +970,28 @@ export default function App() {
       void playTrack(track, list, options);
     },
     [playTrack]
+  );
+
+  const handleShufflePlay = useCallback(
+    (tracks: Track[]) => {
+      if (tracks.length === 0) return;
+      const shuffled = [...tracks].sort(() => Math.random() - 0.5);
+      void playTrack(shuffled[0], shuffled);
+    },
+    [playTrack]
+  );
+
+  const handleOpenMixPlaylist = useCallback((mix: SearchMixPlaylist) => {
+    setActiveMixPlaylist(mix);
+  }, []);
+
+  const handleOpenLibraryCollection = useCallback(
+    (col: ActiveCollection) => {
+      setActiveMixPlaylist(null);
+      setLibraryInitialCollection(col);
+      navigateTab("library");
+    },
+    [navigateTab]
   );
 
   const handleTogglePlayPause = useCallback(() => {
@@ -1033,13 +1125,13 @@ export default function App() {
             type="button"
             onClick={() => navigateTab("home")}
             className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#1A1A1A] transition-colors"
-            title="AURA SOUND Home"
+            title="Spitifi Home"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1DB954] text-[#121212]">
               <Disc3 className="h-4.5 w-4.5" />
             </div>
             <span className="text-xs font-black tracking-[0.14em] text-white">
-              AURA SOUND
+              Spitifi
             </span>
           </button>
 
@@ -1447,20 +1539,20 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => quickFileInputRef.current?.click()}
-                title="Tambah File Audio Offline"
-                aria-label="Tambah File Audio Offline"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-neutral-200 hover:bg-[#2A2A2A] hover:text-white"
+                onClick={() => setShowCreatePlaylistModal(true)}
+                title="Buat Playlist Baru"
+                aria-label="Buat Playlist Baru"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-neutral-200 hover:bg-[#1DB954] hover:text-[#121212] transition-colors"
               >
                 <Plus className="h-4.5 w-4.5" />
               </button>
             </div>
 
-            {/* Library Tiles: Liked Songs + Musik Offline + Playlists */}
+            {/* Library Tiles: Liked Songs + Musik Offline + Playlists (ALWAYS opens Collection Detail) */}
             <div className="space-y-1.5">
               <button
                 type="button"
-                onClick={() => navigateTab("library")}
+                onClick={() => handleOpenLibraryCollection({ kind: "favorites" })}
                 title="Lagu yang Disukai"
                 className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
                   leftSidebarExpanded ? "justify-start" : "justify-center"
@@ -1483,7 +1575,7 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => navigateTab("library")}
+                onClick={() => handleOpenLibraryCollection({ kind: "offline" })}
                 title="Musik Offline"
                 className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
                   leftSidebarExpanded ? "justify-start" : "justify-center"
@@ -1504,29 +1596,35 @@ export default function App() {
                 )}
               </button>
 
-              {playlists.slice(0, 6).map((pl) => {
-                const firstTrack = allKnownTracks.find((t) => pl.trackIds.includes(t.id));
+              {playlists.slice(0, 8).map((pl) => {
+                const firstTrack =
+                  allKnownTracks.find((t) => pl.trackIds.includes(t.id)) ||
+                  pl.cachedTracks?.[0];
+                const thumb = pl.coverUrl || firstTrack?.coverUrl;
                 return (
                   <button
                     key={`rail_pl_${pl.id}`}
                     type="button"
-                    onClick={() => navigateTab("library")}
+                    onClick={() => handleOpenLibraryCollection({ kind: "playlist", id: pl.id })}
                     title={pl.name}
                     className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
                       leftSidebarExpanded ? "justify-start" : "justify-center"
                     }`}
                   >
-                    {firstTrack?.coverUrl ? (
+                    {thumb ? (
                       <img
-                        src={firstTrack.coverUrl}
+                        src={thumb}
                         alt={pl.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         className="h-11 w-11 rounded-md object-cover shrink-0 bg-[#282828]"
                       />
                     ) : (
-                      <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#282828] shrink-0">
-                        <ListMusic className="h-5 w-5 text-neutral-400" />
+                      <div
+                        style={pl.colorHex ? { backgroundColor: pl.colorHex } : undefined}
+                        className="flex h-11 w-11 items-center justify-center rounded-md bg-[#282828] shrink-0"
+                      >
+                        <ListMusic className="h-5 w-5 text-white/80" />
                       </div>
                     )}
                     {leftSidebarExpanded && (
@@ -1563,104 +1661,136 @@ export default function App() {
         {/* Scrollable Center Main Stage (Native full-width on Phone, comfortable max-w-3xl on Tablet, full panel on PC) */}
         <main className="aura-scroll flex-1 min-w-0 bg-[#121212] px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-36 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
           <div className="mx-auto w-full md:max-w-3xl lg:max-w-none">
-            {activeTab === "home" && (
-              <HomeView
-                profile={activeProfile}
-                onOpenProfileDrawer={handleOpenProfileDrawer}
-                onOpenEQ={handleOpenMobileEQ}
-                onNavigateTab={handleNavigateFromHome}
-                topHitsOriginal={topHitsOriginal}
-                liveGlobalCharts={liveGlobalCharts}
-                liveIdCharts={liveIdCharts}
-                isLoadingCharts={isLoadingCharts}
-                activeGenreFeed={activeGenreFeed}
-                dynamicFeedTracks={dynamicFeedTracks}
-                isLoadingDynamicFeed={isLoadingDynamicFeed}
-                hasMoreDynamicFeed={hasMoreDynamicFeed}
-                onSelectGenreFeed={handleSelectGenreFeed}
-                onRefreshDynamicFeed={handleRefreshDynamicFeed}
-                onLoadMoreDynamicFeed={handleLoadMoreDynamicFeed}
-                localTracks={localTracks}
-                savedTracks={savedTracks}
+            {activeMixPlaylist ? (
+              <PlaylistDetailView
+                mix={activeMixPlaylist}
                 playlists={playlists}
-                recentEntries={listeningStats.recentTracks}
-                hiddenTrackIds={hiddenTrackIds}
                 favoriteTrackIds={favoriteTrackIds}
                 offlineTrackIds={offlineTrackIds}
                 currentTrackId={currentTrack?.id}
+                isPlaying={isPlaying}
                 downloadingTrackId={downloadingTrackId}
+                onBack={() => setActiveMixPlaylist(null)}
                 onPlayTrack={handlePlayTrack}
+                onShufflePlay={handleShufflePlay}
+                onToggleSaveMix={(mix) => void handleToggleSaveMix(mix)}
                 onToggleFavorite={handleToggleFavorite}
                 onAddToQueue={addToQueue}
                 onSaveOffline={handleSaveOfflineTrack}
-                onHideTrack={handleHideTrack}
-                onResetHiddenTracks={handleResetHiddenTracks}
                 onAddTrackToPlaylist={handleAddTrackToPlaylist}
               />
-            )}
+            ) : (
+              <>
+                {activeTab === "home" && (
+                  <HomeView
+                    profile={activeProfile}
+                    onOpenProfileDrawer={handleOpenProfileDrawer}
+                    onOpenEQ={handleOpenMobileEQ}
+                    onNavigateTab={handleNavigateFromHome}
+                    onOpenMixPlaylist={handleOpenMixPlaylist}
+                    onOpenLibraryCollection={(kind) =>
+                      handleOpenLibraryCollection({ kind })
+                    }
+                    topHitsOriginal={topHitsOriginal}
+                    liveGlobalCharts={liveGlobalCharts}
+                    liveIdCharts={liveIdCharts}
+                    isLoadingCharts={isLoadingCharts}
+                    activeGenreFeed={activeGenreFeed}
+                    dynamicFeedTracks={dynamicFeedTracks}
+                    isLoadingDynamicFeed={isLoadingDynamicFeed}
+                    hasMoreDynamicFeed={hasMoreDynamicFeed}
+                    onSelectGenreFeed={handleSelectGenreFeed}
+                    onRefreshDynamicFeed={handleRefreshDynamicFeed}
+                    onLoadMoreDynamicFeed={handleLoadMoreDynamicFeed}
+                    localTracks={localTracks}
+                    savedTracks={savedTracks}
+                    playlists={playlists}
+                    recentEntries={listeningStats.recentTracks}
+                    hiddenTrackIds={hiddenTrackIds}
+                    favoriteTrackIds={favoriteTrackIds}
+                    offlineTrackIds={offlineTrackIds}
+                    currentTrackId={currentTrack?.id}
+                    isPlaying={isPlaying}
+                    downloadingTrackId={downloadingTrackId}
+                    onPlayTrack={handlePlayTrack}
+                    onToggleFavorite={handleToggleFavorite}
+                    onAddToQueue={addToQueue}
+                    onSaveOffline={handleSaveOfflineTrack}
+                    onHideTrack={handleHideTrack}
+                    onResetHiddenTracks={handleResetHiddenTracks}
+                    onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                  />
+                )}
 
-            {activeTab === "search" && (
-              <SearchView
-                topHitsOriginal={topHitsOriginal}
-                initialShowcaseTracks={initialShowcaseTracks}
-                localTracks={localTracks}
-                playlists={playlists}
-                hiddenTrackIds={hiddenTrackIds}
-                favoriteTrackIds={favoriteTrackIds}
-                offlineTrackIds={offlineTrackIds}
-                currentTrackId={currentTrack?.id}
-                downloadingTrackId={downloadingTrackId}
-                searchQuery={searchQuery}
-                searchResults={searchResults}
-                isSearchingOnline={isSearchingOnline}
-                isLoadingMoreSearch={isLoadingMoreSearch}
-                hasMoreSearchResults={hasMoreSearchResults}
-                onSearchQueryChange={setSearchQuery}
-                onSubmitSearch={handleSubmitSearch}
-                onLoadMoreSearch={handleLoadMoreSearch}
-                onClearSearch={handleClearSearch}
-                onPlayUrl={handlePlayUrl}
-                onImportFiles={handleImportFiles}
-                onPlayTrack={handlePlayTrack}
-                onToggleFavorite={handleToggleFavorite}
-                onAddToQueue={addToQueue}
-                onSaveOffline={handleSaveOfflineTrack}
-                onHideTrack={handleHideTrack}
-                onAddTrackToPlaylist={handleAddTrackToPlaylist}
-              />
-            )}
+                {activeTab === "search" && (
+                  <SearchView
+                    topHitsOriginal={topHitsOriginal}
+                    initialShowcaseTracks={initialShowcaseTracks}
+                    localTracks={localTracks}
+                    playlists={playlists}
+                    hiddenTrackIds={hiddenTrackIds}
+                    favoriteTrackIds={favoriteTrackIds}
+                    offlineTrackIds={offlineTrackIds}
+                    currentTrackId={currentTrack?.id}
+                    isPlaying={isPlaying}
+                    downloadingTrackId={downloadingTrackId}
+                    searchQuery={searchQuery}
+                    searchResults={searchResults}
+                    isSearchingOnline={isSearchingOnline}
+                    isLoadingMoreSearch={isLoadingMoreSearch}
+                    hasMoreSearchResults={hasMoreSearchResults}
+                    onSearchQueryChange={setSearchQuery}
+                    onSubmitSearch={handleSubmitSearch}
+                    onLoadMoreSearch={handleLoadMoreSearch}
+                    onClearSearch={handleClearSearch}
+                    onOpenMixPlaylist={handleOpenMixPlaylist}
+                    onPlayUrl={handlePlayUrl}
+                    onImportFiles={handleImportFiles}
+                    onPlayTrack={handlePlayTrack}
+                    onToggleFavorite={handleToggleFavorite}
+                    onAddToQueue={addToQueue}
+                    onSaveOffline={handleSaveOfflineTrack}
+                    onHideTrack={handleHideTrack}
+                    onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                  />
+                )}
 
-            {activeTab === "library" && (
-              <LibraryView
-                profile={activeProfile}
-                localTracks={localTracks}
-                savedTracks={savedTracks}
-                playlists={playlists}
-                allKnownTracks={allKnownTracks}
-                favoriteTrackIds={favoriteTrackIds}
-                offlineTrackIds={offlineTrackIds}
-                currentTrackId={currentTrack?.id}
-                downloadingTrackId={downloadingTrackId}
-                importProgress={importProgress}
-                onImportFiles={handleImportFiles}
-                onPlayTrack={handlePlayTrack}
-                onToggleFavorite={handleToggleFavorite}
-                onAddToQueue={addToQueue}
-                onSaveOffline={handleSaveOfflineTrack}
-                onDeleteLocalTrack={handleDeleteLocalTrack}
-                onCreatePlaylist={handleCreatePlaylist}
-                onDeletePlaylist={handleDeletePlaylist}
-                onAddTrackToPlaylist={handleAddTrackToPlaylist}
-                onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
-              />
-            )}
+                {activeTab === "library" && (
+                  <LibraryView
+                    profile={activeProfile}
+                    localTracks={localTracks}
+                    savedTracks={savedTracks}
+                    playlists={playlists}
+                    allKnownTracks={allKnownTracks}
+                    favoriteTrackIds={favoriteTrackIds}
+                    offlineTrackIds={offlineTrackIds}
+                    currentTrackId={currentTrack?.id}
+                    isPlaying={isPlaying}
+                    initialCollection={libraryInitialCollection}
+                    downloadingTrackId={downloadingTrackId}
+                    importProgress={importProgress}
+                    onImportFiles={handleImportFiles}
+                    onPlayTrack={handlePlayTrack}
+                    onShufflePlay={handleShufflePlay}
+                    onToggleFavorite={handleToggleFavorite}
+                    onAddToQueue={addToQueue}
+                    onSaveOffline={handleSaveOfflineTrack}
+                    onDeleteLocalTrack={handleDeleteLocalTrack}
+                    onCreatePlaylist={(p) => void handleCreatePlaylist(p)}
+                    onDeletePlaylist={handleDeletePlaylist}
+                    onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                    onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+                  />
+                )}
 
-            {activeTab === "aidj" && (
-              <AIDJView
-                localTracks={localTracks}
-                onPlayTrack={handlePlayTrack}
-                onApplyEQPreset={setEQPreset}
-              />
+                {activeTab === "aidj" && (
+                  <AIDJView
+                    localTracks={localTracks}
+                    onPlayTrack={handlePlayTrack}
+                    onApplyEQPreset={setEQPreset}
+                  />
+                )}
+              </>
             )}
           </div>
         </main>
@@ -1807,6 +1937,113 @@ export default function App() {
         onClearQueue={handleClearQueue}
         onNotify={showToast}
       />
+
+      {/* Sidebar + Create New Playlist Modal */}
+      {showCreatePlaylistModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Buat Playlist Baru"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!sidebarPlaylistName.trim()) return;
+              await handleCreatePlaylist({
+                name: sidebarPlaylistName.trim(),
+                description: sidebarPlaylistDesc.trim() || undefined,
+                colorHex: sidebarPlaylistColor,
+              });
+              setSidebarPlaylistName("");
+              setSidebarPlaylistDesc("");
+              setShowCreatePlaylistModal(false);
+            }}
+            className="spitifi-fade-in w-full max-w-sm rounded-2xl border border-white/10 bg-[#181818] p-5 text-white shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold">Buat Playlist Baru</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreatePlaylistModal(false)}
+                aria-label="Tutup"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
+                  Nama Playlist
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  required
+                  value={sidebarPlaylistName}
+                  onChange={(e) => setSidebarPlaylistName(e.target.value)}
+                  placeholder="Misal: House Night, Malam Santai..."
+                  className="w-full rounded-lg border border-white/10 bg-[#121212] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
+                  Deskripsi (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={sidebarPlaylistDesc}
+                  onChange={(e) => setSidebarPlaylistDesc(e.target.value)}
+                  placeholder="Kumpulan lagu favoritku..."
+                  className="w-full rounded-lg border border-white/10 bg-[#121212] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <span className="block text-xs font-semibold text-neutral-300 mb-1.5">
+                  Warna Sampul
+                </span>
+                <div className="flex items-center gap-2">
+                  {["#1E3A2F", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setSidebarPlaylistColor(hex)}
+                      style={{ backgroundColor: hex }}
+                      aria-label={`Pilih warna ${hex}`}
+                      className={`h-7 w-7 rounded-full border-2 transition ${
+                        sidebarPlaylistColor === hex
+                          ? "border-white scale-110"
+                          : "border-transparent"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowCreatePlaylistModal(false)}
+                className="rounded-full px-4 py-2 text-xs font-semibold text-neutral-300 hover:text-white"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={!sidebarPlaylistName.trim()}
+                className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-bold text-[#121212] hover:bg-[#1ED760] disabled:opacity-50"
+              >
+                Simpan Playlist
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

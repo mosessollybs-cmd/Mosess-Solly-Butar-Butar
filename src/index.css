@@ -130,3 +130,46 @@ input[type="range"].aura-range::-moz-range-thumb {
 .aura-dot-3 {
   animation: aura-dot-pulse 1.35s ease-in-out 0.48s infinite;
 }
+
+@keyframes spitifi-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.spitifi-eq-bar {
+  transform-origin: bottom;
+  will-change: transform;
+}
+
+.spitifi-eq-bar-1 {
+  animation: spitifi-eq-bounce 0.72s ease-in-out infinite;
+}
+
+.spitifi-eq-bar-2 {
+  animation: spitifi-eq-bounce 0.58s ease-in-out 0.18s infinite;
+}
+
+.spitifi-eq-bar-3 {
+  animation: spitifi-eq-bounce 0.84s ease-in-out 0.34s infinite;
+}
+
+@keyframes spitifi-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.spitifi-fade-in {
+  animation: spitifi-fade-up 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+

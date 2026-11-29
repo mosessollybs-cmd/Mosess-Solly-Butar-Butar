@@ -14,7 +14,6 @@ import {
 } from "../services/db";
 import { extractDominantColor } from "../services/colorExtractor";
 import { fetchSmartRadioTracks, resolveFullTrackStream } from "../services/musicApi";
-import { WebAudioFallbackSynth } from "../services/synthFallback";
 
 export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
   Flat: [0, 0, 0, 0, 0],
@@ -25,7 +24,7 @@ export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
 
 export const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
 
-export type AudioPlaybackMode = "stream" | "local" | "youtube" | "synth-fallback";
+export type AudioPlaybackMode = "stream" | "local" | "youtube";
 
 interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -68,7 +67,7 @@ declare global {
   }
 }
 
-type ActiveEngine = "cors-audio" | "fallback-audio" | "youtube-iframe" | "synth-fallback";
+type ActiveEngine = "cors-audio" | "fallback-audio" | "youtube-iframe";
 
 export interface PlayTrackOptions {
   smartRadio?: boolean;
@@ -84,7 +83,6 @@ interface SingletonAudioGraph {
   analyser: AnalyserNode | null;
   gainNode: GainNode | null;
   currentObjectUrl: string | null;
-  synth: WebAudioFallbackSynth;
 }
 
 let singletonGraph: SingletonAudioGraph | null = null;
@@ -108,7 +106,6 @@ function getSingletonGraph(): SingletonAudioGraph {
       analyser: null,
       gainNode: null,
       currentObjectUrl: null,
-      synth: new WebAudioFallbackSynth(),
     };
   }
   return singletonGraph;
@@ -231,7 +228,6 @@ export function useAuraPlayer(
 
   const currentTimeRef = useRef(0);
   const durationRef = useRef(0);
-  const lastSynthTickRef = useRef<number>(0);
   const timeSubscribersRef = useRef<Set<(time: number, dur: number) => void>>(new Set());
 
   const notifyTimeSubscribers = useCallback((time: number, dur?: number) => {
@@ -350,9 +346,6 @@ export function useAuraPlayer(
 
   const stopOtherEngines = useCallback((except: ActiveEngine) => {
     const graph = graphRef.current;
-    if (except !== "synth-fallback") {
-      graph.synth.stop();
-    }
     if (except !== "cors-audio") {
       graph.corsAudio.pause();
       if (graph.currentObjectUrl) {
@@ -374,40 +367,16 @@ export function useAuraPlayer(
     }
   }, []);
 
-  /**
-   * Guaranteed Musical Fallback Engine via Web Audio API:
-   * Activates automatically whenever an external stream times out (>3s), fails CORS,
-   * rejects autoplay, or cannot be loaded — ensuring sound, EQ, visualizer, and timer never stall!
-   */
-  const activateSynthFallback = useCallback(
+  const reportStreamUnavailable = useCallback(
     (session: number, reason: string) => {
       if (session !== playbackSessionRef.current) return;
       clearStreamWatchdog();
-
-      const graph = ensureAudioGraph();
-      activeEngineRef.current = "synth-fallback";
-      stopOtherEngines("synth-fallback");
-      setIsUsingIframe(false);
       setIsLoadingTrack(false);
-      setIsPlaying(true);
-      setAudioMode("synth-fallback");
-      setAudioStatusReason(reason);
-      setPlaybackError(`Mode Audio Cadangan Aktif: ${reason}`);
-
-      const trackDur = currentTrackRef.current?.duration;
-      if (durationRef.current <= 0) {
-        const safeDur = trackDur && trackDur >= 60 ? trackDur : 210;
-        durationRef.current = safeDur;
-        setDuration(safeDur);
-      }
-
-      lastSynthTickRef.current = performance.now();
-      const entryNode = graph.eqFilters[0] || graph.analyser || graph.audioCtx?.destination;
-      if (graph.audioCtx && entryNode) {
-        graph.synth.start(graph.audioCtx, entryNode);
-      }
+      setIsPlaying(false);
+      setAudioStatusReason(null);
+      setPlaybackError(reason);
     },
-    [clearStreamWatchdog, ensureAudioGraph, stopOtherEngines]
+    [clearStreamWatchdog]
   );
 
   const ensureYouTubePlayer = useCallback(
@@ -417,21 +386,20 @@ export function useAuraPlayer(
       activeEngineRef.current = "youtube-iframe";
       setIsUsingIframe(true);
       setAudioMode("youtube");
-      setAudioStatusReason("Stream Full Track (YouTube Player)");
+      setAudioStatusReason(null);
 
-      // 3.5-second safety timeout so YouTube embed blocks/auto-pause never stall playback
       streamWatchdogRef.current = window.setTimeout(() => {
         if (
           session === playbackSessionRef.current &&
           activeEngineRef.current === "youtube-iframe" &&
           currentTimeRef.current < 0.25
         ) {
-          activateSynthFallback(
+          reportStreamUnavailable(
             session,
-            "Stream embed diblokir atau lambat merespons (>3 dtk)"
+            "Stream lagu belum merespons. Coba putar lagi atau pilih lagu lain."
           );
         }
-      }, 3500);
+      }, 6500);
 
       const createPlayer = () => {
         if (!ytContainerRef.current || !window.YT?.Player) return;
@@ -441,7 +409,7 @@ export function useAuraPlayer(
               ytPlayerRef.current.loadVideoById(pendingYtIdRef.current);
               ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
             } catch {
-              activateSynthFallback(session, "Pemutar YouTube tidak merespons");
+              reportStreamUnavailable(session, "Pemutar audio eksternal gagal memuat lagu ini.");
             }
             pendingYtIdRef.current = null;
           }
@@ -489,7 +457,6 @@ export function useAuraPlayer(
                   notifyTimeSubscribers(event.target.getCurrentTime() || 0, dur);
                 }
               } else if (state === YTState.PAUSED) {
-                // Only reflect manual pause after playback has actually begun
                 if (currentTimeRef.current > 0.3) {
                   setIsPlaying(false);
                 }
@@ -501,9 +468,9 @@ export function useAuraPlayer(
             },
             onError: () => {
               if (activeEngineRef.current !== "youtube-iframe") return;
-              activateSynthFallback(
+              reportStreamUnavailable(
                 playbackSessionRef.current,
-                "Video stream tidak mengizinkan pemutaran eksternal"
+                "Stream lagu ini dibatasi oleh penyedia sumber."
               );
             },
           },
@@ -521,7 +488,7 @@ export function useAuraPlayer(
         tag.src = "https://www.youtube.com/iframe_api";
         tag.onerror = () => {
           if (session === playbackSessionRef.current) {
-            activateSynthFallback(session, "Gagal memuat pemutar eksternal");
+            reportStreamUnavailable(session, "Gagal memuat pemutar sumber eksternal.");
           }
         };
         document.head.appendChild(tag);
@@ -533,12 +500,12 @@ export function useAuraPlayer(
         createPlayer();
       };
     },
-    [activateSynthFallback, clearStreamWatchdog, notifyTimeSubscribers]
+    [clearStreamWatchdog, notifyTimeSubscribers, reportStreamUnavailable]
   );
 
   /**
-   * Plays an online full stream URL with strict 3s load timeout, safe try/catch play(),
-   * non-CORS retry, and instant Web Audio synth fallback if blocked/failed.
+   * Plays an online full stream URL directly via HTML5 <audio> with zero delay,
+   * safe try/catch play(), and direct non-CORS fallback without any synthetic tones.
    */
   const startStreamAudioSync = useCallback(
     async (streamUrl: string, session: number) => {
@@ -557,12 +524,11 @@ export function useAuraPlayer(
       setAudioStatusReason(null);
       stopOtherEngines("cors-audio");
 
-      // 3-second timeout: if external stream stalls or gets blocked, immediately switch to fallback synth
       streamWatchdogRef.current = window.setTimeout(() => {
-        if (session === playbackSessionRef.current && currentTimeRef.current < 0.25) {
-          activateSynthFallback(session, "Stream eksternal timeout (>3 dtk)");
+        if (session === playbackSessionRef.current && currentTimeRef.current < 0.2 && corsAudio.paused) {
+          reportStreamUnavailable(session, "Stream tidak merespons — silakan pilih lagu lain.");
         }
-      }, 3000);
+      }, 6500);
 
       corsAudio.pause();
       corsAudio.src = streamUrl;
@@ -586,7 +552,7 @@ export function useAuraPlayer(
         if (session !== playbackSessionRef.current) return;
       }
 
-      // Retry once via non-CORS fallbackAudio in case external host lacks CORS headers
+      // Retry via non-CORS HTML5 <audio> if remote host omits CORS headers
       activeEngineRef.current = "fallback-audio";
       stopOtherEngines("fallback-audio");
       const fb = graph.fallbackAudio;
@@ -602,13 +568,13 @@ export function useAuraPlayer(
         setIsLoadingTrack(false);
         setPlaybackError(null);
         setAudioMode("stream");
-        setAudioStatusReason("Direct Audio (Non-CORS)");
+        setAudioStatusReason(null);
       } catch {
         if (session !== playbackSessionRef.current) return;
-        activateSynthFallback(session, "Stream gagal dimuat atau diblokir CORS/Autoplay");
+        reportStreamUnavailable(session, "Stream gagal dimuat atau diblokir oleh sumber.");
       }
     },
-    [activateSynthFallback, clearStreamWatchdog, ensureAudioGraph, stopOtherEngines]
+    [clearStreamWatchdog, ensureAudioGraph, reportStreamUnavailable, stopOtherEngines]
   );
 
   const refillSmartRadioIfNeeded = useCallback(
@@ -699,7 +665,7 @@ export function useAuraPlayer(
           const blob = await getLocalTrackBlob(track.id);
           if (session !== playbackSessionRef.current) return;
           if (!blob) {
-            activateSynthFallback(session, "File lokal hilang — memakai audio cadangan");
+            reportStreamUnavailable(session, "File lokal tidak ditemukan di perangkat.");
             return;
           }
 
@@ -722,7 +688,7 @@ export function useAuraPlayer(
           setAudioStatusReason(null);
         } catch {
           if (session !== playbackSessionRef.current) return;
-          activateSynthFallback(session, "Format audio lokal tidak didukung browser");
+          reportStreamUnavailable(session, "Format audio lokal tidak didukung browser.");
         }
         return;
       }
@@ -733,18 +699,18 @@ export function useAuraPlayer(
         return;
       }
 
-      // 3. Offline & online track without cached stream -> instant synth fallback so timer & sound work offline too!
+      // 3. Offline & online track without cached stream -> inform user cleanly
       if (!navigator.onLine) {
-        activateSynthFallback(session, "Perangkat sedang offline");
+        reportStreamUnavailable(session, "Perangkat sedang offline — putar lagu lokal dari Koleksi Kamu.");
         return;
       }
 
-      // 4. Resolve full stream (Audius first -> Piped/YouTube) with strict 3-second race timeout
+      // 4. Resolve full stream (Audius first -> Piped/Invidious/YouTube) cleanly
       try {
         const resolved = await Promise.race<Track | null>([
           resolveFullTrackStream(track, abortCtrl.signal),
           new Promise<null>((resolve) => {
-            window.setTimeout(() => resolve(null), 3000);
+            window.setTimeout(() => resolve(null), 5000);
           }),
         ]);
         if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
@@ -768,14 +734,14 @@ export function useAuraPlayer(
         if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
       }
 
-      activateSynthFallback(session, "Stream eksternal tidak tersedia atau timeout (>3 dtk)");
+      reportStreamUnavailable(session, "Stream audio lagu ini belum tersedia.");
     },
     [
-      activateSynthFallback,
       clearStreamWatchdog,
       ensureAudioGraph,
       ensureYouTubePlayer,
       notifyTimeSubscribers,
+      reportStreamUnavailable,
       startStreamAudioSync,
       stopOtherEngines,
     ]
@@ -863,7 +829,6 @@ export function useAuraPlayer(
         void loadAndPlayIndex(0, list);
       } else {
         setIsPlaying(false);
-        graphRef.current.synth.stop();
       }
     },
     [loadAndPlayIndex, refillSmartRadioIfNeeded]
@@ -884,7 +849,7 @@ export function useAuraPlayer(
         } catch {
           // ignore
         }
-      } else if (activeEngineRef.current !== "synth-fallback") {
+      } else {
         const graph = graphRef.current;
         const activeAudio =
           activeEngineRef.current === "fallback-audio" ? graph.fallbackAudio : graph.corsAudio;
@@ -914,24 +879,9 @@ export function useAuraPlayer(
 
     const graph = ensureAudioGraph();
 
-    if (activeEngineRef.current === "synth-fallback") {
-      if (isPlayingRef.current) {
-        graph.synth.stop();
-        setIsPlaying(false);
-      } else {
-        lastSynthTickRef.current = performance.now();
-        const entryNode = graph.eqFilters[0] || graph.analyser || graph.audioCtx?.destination;
-        if (graph.audioCtx && entryNode) {
-          graph.synth.start(graph.audioCtx, entryNode);
-        }
-        setIsPlaying(true);
-      }
-      return;
-    }
-
     if (activeEngineRef.current === "youtube-iframe") {
       if (!ytPlayerRef.current || !ytReadyRef.current) {
-        activateSynthFallback(playbackSessionRef.current, "Pemutar eksternal belum siap");
+        reportStreamUnavailable(playbackSessionRef.current, "Pemutar audio belum siap.");
         return;
       }
       if (isPlayingRef.current) {
@@ -963,29 +913,21 @@ export function useAuraPlayer(
         await activeAudio.play();
         setPlaybackError(null);
       } catch {
-        activateSynthFallback(
+        reportStreamUnavailable(
           playbackSessionRef.current,
-          "Browser memblokir pemutaran stream — beralih ke audio cadangan"
+          "Stream gagal diputar. Pilih lagu lain."
         );
       }
     } else {
       activeAudio.pause();
       setIsPlaying(false);
     }
-  }, [activateSynthFallback, ensureAudioGraph, loadAndPlayIndex]);
+  }, [ensureAudioGraph, loadAndPlayIndex, reportStreamUnavailable]);
 
   const seekTo = useCallback(
     (seconds: number) => {
       const track = currentTrackRef.current;
       if (!track) return;
-
-      if (activeEngineRef.current === "synth-fallback") {
-        const maxD = durationRef.current || track.duration || 210;
-        const clamped = Math.max(0, Math.min(seconds, maxD));
-        lastSynthTickRef.current = performance.now();
-        notifyTimeSubscribers(clamped, maxD);
-        return;
-      }
 
       if (activeEngineRef.current === "youtube-iframe") {
         const maxD = durationRef.current || track.duration || seconds;
@@ -1073,26 +1015,26 @@ export function useAuraPlayer(
           fb.src = audio.src;
           fb.currentTime = 0;
           void (async () => {
-            try {
-              await fb.play();
-              clearStreamWatchdog();
-              setIsPlaying(true);
-              setIsLoadingTrack(false);
-              setPlaybackError(null);
-            } catch {
-              activateSynthFallback(
-                playbackSessionRef.current,
-                "Stream diblokir CORS atau URL tidak dapat diputar"
-              );
-            }
-          })();
-          return;
-        }
-        activateSynthFallback(
-          playbackSessionRef.current,
-          "Gagal memuat file stream audio eksternal"
-        );
-      };
+              try {
+                await fb.play();
+                clearStreamWatchdog();
+                setIsPlaying(true);
+                setIsLoadingTrack(false);
+                setPlaybackError(null);
+              } catch {
+                reportStreamUnavailable(
+                  playbackSessionRef.current,
+                  "Stream gagal dimuat atau diblokir sumber."
+                );
+              }
+            })();
+            return;
+          }
+          reportStreamUnavailable(
+            playbackSessionRef.current,
+            "Gagal memuat stream audio lagu ini."
+          );
+        };
 
       audio.addEventListener("timeupdate", onTimeUpdate);
       audio.addEventListener("loadedmetadata", onLoadedMeta);
@@ -1123,30 +1065,13 @@ export function useAuraPlayer(
       unbindFallback();
       window.removeEventListener("aura-track-ended", onYtEnded);
     };
-  }, [activateSynthFallback, advanceTrack, clearStreamWatchdog, notifyTimeSubscribers]);
+  }, [advanceTrack, clearStreamWatchdog, notifyTimeSubscribers, reportStreamUnavailable]);
 
-  // Guaranteed smooth 180ms progress & timer loop across ALL engines (including synth-fallback)
+  // Smooth 180ms progress & timer loop across active HTML5 audio & YouTube engines
   useEffect(() => {
     if (!isPlaying) return;
-    lastSynthTickRef.current = performance.now();
 
     const timer = setInterval(() => {
-      const now = performance.now();
-      const deltaSec = Math.max(0, (now - lastSynthTickRef.current) / 1000);
-      lastSynthTickRef.current = now;
-
-      if (activeEngineRef.current === "synth-fallback") {
-        const dur = durationRef.current || currentTrackRef.current?.duration || 210;
-        const nextTime = currentTimeRef.current + deltaSec;
-        if (nextTime >= dur) {
-          notifyTimeSubscribers(dur, dur);
-          advanceTrack(true);
-        } else {
-          notifyTimeSubscribers(nextTime, dur);
-        }
-        return;
-      }
-
       if (activeEngineRef.current === "youtube-iframe") {
         if (ytPlayerRef.current && ytReadyRef.current) {
           try {
@@ -1183,7 +1108,7 @@ export function useAuraPlayer(
     }, 180);
 
     return () => clearInterval(timer);
-  }, [advanceTrack, isPlaying, notifyTimeSubscribers]);
+  }, [isPlaying, notifyTimeSubscribers]);
 
   // HTML5 Media Session API (Lock Screen + Notification + TWS Headset Controls)
   useEffect(() => {
@@ -1194,7 +1119,7 @@ export function useAuraPlayer(
       navigator.mediaSession.metadata = new MediaMetadata({
         title: currentTrack.title,
         artist: currentTrack.artist,
-        album: currentTrack.album || "AURA SOUND",
+        album: currentTrack.album || "Spitifi",
         artwork: [
           { src: artSrc, sizes: "192x192", type: "image/jpeg" },
           { src: artSrc, sizes: "512x512", type: "image/jpeg" },

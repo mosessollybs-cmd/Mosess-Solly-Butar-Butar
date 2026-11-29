@@ -2,10 +2,46 @@ import type {
   ChartTrack,
   DynamicGenreFeedKey,
   OnlineGenreCategory,
+  SearchMixPlaylist,
   Track,
 } from "../types/music";
 import { CURATED_TOP_HITS_ORIGINAL, INITIAL_TOP_HITS_CHART } from "../data/officialHits";
 import { DEFAULT_COVER_IMAGE } from "./trackImporter";
+
+const HD_ARTWORK_CACHE_KEY = "spitifi_hd_artwork_cache_v1";
+const memoryArtworkCache = new Map<string, string>();
+
+function loadArtworkCacheFromStorage(): void {
+  if (memoryArtworkCache.size > 0) return;
+  try {
+    const raw = localStorage.getItem(HD_ARTWORK_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && v.startsWith("http")) {
+        memoryArtworkCache.set(k, v);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function persistArtworkCacheEntry(key: string, url: string): void {
+  memoryArtworkCache.set(key, url);
+  try {
+    const entries = Array.from(memoryArtworkCache.entries()).slice(-250);
+    localStorage.setItem(HD_ARTWORK_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+function artworkCacheKey(title: string, artist: string): string {
+  return `${title.toLowerCase().replace(/[^a-z0-9]/g, "")}__${artist
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")}`;
+}
 
 const AUDIUS_HOSTS = [
   "https://discoveryprovider.audius.co",
@@ -115,11 +151,14 @@ function getAudiusArtworkHD(artwork?: AudiusTrackItem["artwork"]): string {
 function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boolean {
   const combined = `${title} ${uploader}`.toLowerCase();
   if (/gerxmvp|say3am/.test(combined)) return true;
+
   const q = rawQuery.toLowerCase();
-  const allowNoise = /karaoke|instrumental|8d|ringtone/.test(q);
+  const allowNoise = /karaoke|instrumental|8d|ringtone|ai cover/.test(q);
   if (
     !allowNoise &&
-    /name\s*that\s*tune|karaoke\s*version|ringtone|8d\s*audio/i.test(combined)
+    /ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke\s*version|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore\s*edit|tiktok\s*compilation|podcast\s*episode/i.test(
+      combined
+    )
   ) {
     return false;
   }
@@ -210,9 +249,16 @@ function inferMoodCategory(genre?: string, hint = ""): OnlineGenreCategory {
   ) {
     return "Indo Santai";
   }
+  if (
+    /house|deep house|tropical house|tech house|slap house|disclosure|fred again|calvin harris|tiesto|tiësto|meduza|kygo|robin schulz|fisher/.test(
+      g
+    )
+  ) {
+    return "House Music";
+  }
   if (/hip|rap|trap/.test(g)) return "Hip-Hop";
   if (/r&b|soul|chill|lofi|acoustic|night|slowed/.test(g)) return "R&B & Chill";
-  if (/electronic|dance|edm|house|techno|workout|synth|phonk|gerxmvp|sped/.test(g)) {
+  if (/electronic|dance|edm|techno|workout|synth|phonk|gerxmvp|sped/.test(g)) {
     return "Nge-Beat / Workout";
   }
   return "Pop Barat";
@@ -241,7 +287,7 @@ function mapAudiusTrack(
     duration: Math.round(dur),
     format: "MP3 FULL",
     coverUrl: getAudiusArtworkHD(item.artwork),
-    streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=AURA_SOUND`,
+    streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=Spitifi`,
     sourceType: "stream",
     searchQuery: `${cleaned.title} ${cleaned.artist}`,
     downloadable: true,
@@ -489,6 +535,63 @@ async function fetchItunesArtworkMetadataOnly(
   }
 }
 
+/**
+ * Hydrates missing or fallback cover artwork using iTunes Search API 800x800bb HD cache.
+ * Runs non-destructively and skips tracks that already have verified HD artwork.
+ */
+export async function hydrateMissingHDArtwork(
+  tracks: Track[],
+  signal?: AbortSignal,
+  maxFetch = 12
+): Promise<Track[]> {
+  loadArtworkCacheFromStorage();
+  const updated = tracks.map((t) => {
+    const key = artworkCacheKey(t.title, t.artist);
+    const cached = memoryArtworkCache.get(key);
+    if (cached && (!t.coverUrl || t.coverUrl === DEFAULT_COVER_IMAGE || /ytimg\.com/i.test(t.coverUrl))) {
+      return { ...t, coverUrl: cached };
+    }
+    if (t.coverUrl && /mzstatic\.com/i.test(t.coverUrl)) {
+      const hd = upgradeArtworkToHD(t.coverUrl);
+      persistArtworkCacheEntry(key, hd);
+      return { ...t, coverUrl: hd };
+    }
+    return t;
+  });
+
+  const needLookup = updated
+    .map((t, idx) => ({ t, idx }))
+    .filter(
+      ({ t }) =>
+        t.sourceType !== "local" &&
+        (!t.coverUrl || t.coverUrl === DEFAULT_COVER_IMAGE || /ytimg\.com/i.test(t.coverUrl))
+    )
+    .slice(0, maxFetch);
+
+  if (needLookup.length === 0) return updated;
+
+  const fetched = await Promise.all(
+    needLookup.map(({ t }) =>
+      fetchItunesArtworkMetadataOnly(`${t.title} ${t.artist}`, signal).catch(() => null)
+    )
+  );
+
+  needLookup.forEach(({ t, idx }, pos) => {
+    const res = fetched[pos];
+    if (res?.coverUrl) {
+      const key = artworkCacheKey(t.title, t.artist);
+      persistArtworkCacheEntry(key, res.coverUrl);
+      updated[idx] = {
+        ...updated[idx],
+        coverUrl: res.coverUrl,
+        album: updated[idx].album === "Full Track Audio" && res.album ? res.album : updated[idx].album,
+      };
+    }
+  });
+
+  return updated;
+}
+
 export function deduplicateTracks(tracks: Track[], limit: number): Track[] {
   const seen = new Set<string>();
   const out: Track[] = [];
@@ -581,7 +684,7 @@ export async function searchFullTracks(
     fetchAudiusJson(
       `/v1/tracks/search?query=${encodeURIComponent(
         clean
-      )}&app_name=AURA_SOUND&limit=50&offset=${page * 25}`,
+      )}&app_name=Spitifi&limit=50&offset=${page * 25}`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
     searchItunesCatalogMetadata(clean, 50, offset, signal).catch(() => [] as Track[]),
@@ -630,7 +733,7 @@ export async function resolveFullTrackStream(
 
   if (!isSpecialYouTubeArtist) {
     const audiusResp = await fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=AURA_SOUND&limit=8`,
+      `/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=Spitifi&limit=8`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }));
 
@@ -747,6 +850,14 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
     "Electronic House Dance",
     "Synthwave Bass Phonk",
   ],
+  "house-music": [
+    "Deep House Music",
+    "Disclosure Fred again Calvin Harris",
+    "Tropical House Kygo Robin Schulz",
+    "Tech House FISHER Meduza",
+    "Tiesto Slap House Hits",
+    "Club House Dance Mix",
+  ],
   "chill-night": [
     "NIKI keshi Joji",
     "Late Night Drive R&B",
@@ -808,6 +919,14 @@ export async function discoverDynamicFeed(
               /phonk|electronic|gerxmvp/i.test(`${item.genre} ${item.artist}`)
             );
           }
+          if (feedKey === "house-music") {
+            return (
+              item.moodCategory === "House Music" ||
+              /house|disclosure|fred again|calvin harris|tiësto|meduza|kygo|fisher/i.test(
+                `${item.genre} ${item.artist}`
+              )
+            );
+          }
           if (feedKey === "chill-night") {
             return item.moodCategory === "R&B & Chill";
           }
@@ -820,12 +939,12 @@ export async function discoverDynamicFeed(
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           qPrimary
-        )}&app_name=AURA_SOUND&limit=25&offset=${page * 15}`,
+        )}&app_name=Spitifi&limit=25&offset=${page * 15}`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-      feedKey === "all" || feedKey === "phonk-electronic"
+      feedKey === "all" || feedKey === "phonk-electronic" || feedKey === "house-music"
         ? fetchAudiusJson(
-            `/v1/tracks/trending?app_name=AURA_SOUND&limit=20&offset=${page * 15}`,
+            `/v1/tracks/trending?app_name=Spitifi&limit=20&offset=${page * 15}`,
             signal
           ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
         : Promise.resolve({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }),
@@ -897,7 +1016,7 @@ export async function fetchAngelAndTrendingShowcase(
   const [angelItunes, angelPiped, globalRes] = await Promise.all([
     searchItunesCatalogMetadata("GERXMVP", 20, 0, signal).catch(() => [] as Track[]),
     searchPipedMusicFallback("GERXMVP ANGEL", 10, signal).catch(() => [] as Track[]),
-    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=16`, signal).catch(
+    fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=16`, signal).catch(
       () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
     ),
   ]);
@@ -922,29 +1041,29 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
 }> {
   const seedsToEnrich = CURATED_TOP_HITS_ORIGINAL.map((seed, idx) => ({ seed, idx }))
     .filter(({ seed }) => !seed.coverUrl)
-    .slice(0, 24);
+    .slice(0, 32);
 
   const [trendingRes, indoRes1, indoRes2, globalRes, ...artEnrichments] =
     await Promise.all([
-      fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=25`, signal).catch(
+      fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=25`, signal).catch(
         () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
       ),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "Pamungkas"
-        )}&app_name=AURA_SOUND&limit=8`,
+        )}&app_name=Spitifi&limit=8`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "Tulus Hindia"
-        )}&app_name=AURA_SOUND&limit=10`,
+        )}&app_name=Spitifi&limit=10`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "The Weeknd Bruno Mars"
-        )}&app_name=AURA_SOUND&limit=10`,
+        )}&app_name=Spitifi&limit=10`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       ...seedsToEnrich.map(({ seed }) =>
@@ -1084,12 +1203,12 @@ export async function fetchSmartRadioTracks(
   const shuffledSeeds = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
 
   const [trendingRes, ...seedResults] = await Promise.all([
-    fetchAudiusJson(`/v1/tracks/trending?app_name=AURA_SOUND&limit=18`, signal).catch(
+    fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=18`, signal).catch(
       () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
     ),
     ...shuffledSeeds.map((q) =>
       fetchAudiusJson(
-        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=AURA_SOUND&limit=8`,
+        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=Spitifi&limit=8`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
     ),
@@ -1139,4 +1258,118 @@ export async function fetchSmartRadioTracks(
   }
 
   return filtered;
+}
+
+/**
+ * Generates Spotify-style Playlist & Mix cards from search results + curated catalog.
+ * Clicking these cards ALWAYS opens PlaylistDetailView (never auto-plays).
+ */
+export function buildSearchMixPlaylists(
+  query: string,
+  tracks: Track[],
+  curatedPool: Track[]
+): SearchMixPlaylist[] {
+  const clean = query.trim();
+  if (!clean || tracks.length === 0) return [];
+
+  const primaryTrack = tracks[0];
+  const displayArtist = primaryTrack.artist || clean;
+  const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const mixes: SearchMixPlaylist[] = [];
+
+  const artistTracks = deduplicateTracks(
+    [
+      ...tracks.filter((t) => artistsShareTokens(t.artist, displayArtist)),
+      ...tracks,
+    ],
+    24
+  );
+
+  if (artistTracks.length > 0) {
+    mixes.push({
+      id: `mix_thisis_${slug}`,
+      title: `This Is ${displayArtist}`,
+      description: `Lagu resmi paling populer dan pilihan studio terbaik dari ${displayArtist}.`,
+      coverUrl:
+        artistTracks.find((t) => t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)?.coverUrl ||
+        DEFAULT_COVER_IMAGE,
+      creator: "Spitifi Editorial",
+      badgeLabel: "Playlist Artis",
+      colorHex: "#1E3A2F",
+      tracks: artistTracks,
+    });
+  }
+
+  const essentialsTracks = deduplicateTracks(
+    [
+      ...tracks.slice(0, 12),
+      ...curatedPool.filter((c) => c.moodCategory === primaryTrack.moodCategory).slice(0, 10),
+    ],
+    22
+  );
+  if (essentialsTracks.length >= 2) {
+    mixes.push({
+      id: `mix_ess_${slug}`,
+      title: `${clean} Essentials`,
+      description: `Koleksi hits resmi terkait "${clean}" lengkap dengan audio studio berdurasi penuh.`,
+      coverUrl:
+        essentialsTracks.find((t, idx) => idx > 0 && t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)
+          ?.coverUrl ||
+        essentialsTracks[0]?.coverUrl ||
+        DEFAULT_COVER_IMAGE,
+      creator: "Spitifi Kurasi",
+      badgeLabel: "Essentials Mix",
+      colorHex: "#1E3264",
+      tracks: essentialsTracks,
+    });
+  }
+
+  const vibeLabel = primaryTrack.moodCategory || "Populer";
+  const vibeMixTracks = deduplicateTracks(
+    [
+      ...tracks.slice(0, 8),
+      ...curatedPool.filter((c) => c.moodCategory === vibeLabel),
+      ...curatedPool.slice(0, 10),
+    ],
+    24
+  );
+  if (vibeMixTracks.length >= 3) {
+    mixes.push({
+      id: `mix_radio_${slug}`,
+      title: `${vibeLabel} & ${clean} Mix`,
+      description: `Perpaduan rilisan resmi Spotify & YouTube bernuansa ${vibeLabel}.`,
+      coverUrl:
+        vibeMixTracks.find((t, idx) => idx > 1 && t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)
+          ?.coverUrl ||
+        vibeMixTracks[0]?.coverUrl ||
+        DEFAULT_COVER_IMAGE,
+      creator: "Spitifi Mix",
+      badgeLabel: "Mix Otomatis",
+      colorHex: "#5038A0",
+      tracks: vibeMixTracks,
+    });
+  }
+
+  if (/house|edm|club|dj|fred|disclosure|calvin|tiesto|meduza|kygo|fisher/i.test(clean)) {
+    const houseTracks = deduplicateTracks(
+      [
+        ...tracks.filter((t) => t.moodCategory === "House Music"),
+        ...curatedPool.filter((c) => c.moodCategory === "House Music"),
+        ...tracks,
+      ],
+      24
+    );
+    mixes.push({
+      id: `mix_house_${slug}`,
+      title: "House Music & Club Mix",
+      description: "Deep House, Tropical House, dan Tech House pilihan resmi.",
+      coverUrl: houseTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+      creator: "Spitifi Club",
+      badgeLabel: "House Music",
+      colorHex: "#0D7377",
+      tracks: houseTracks,
+    });
+  }
+
+  return mixes.slice(0, 4);
 }

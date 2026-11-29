@@ -16,6 +16,7 @@ import type {
   DynamicGenreFeedKey,
   Playlist,
   RecentPlayEntry,
+  SearchMixPlaylist,
   Track,
   UserProfile,
 } from "../types/music";
@@ -55,6 +56,7 @@ const DYNAMIC_GENRE_TABS: Array<{ key: DynamicGenreFeedKey; label: string }> = [
   { key: "indo-hits", label: "Hits Indonesia" },
   { key: "indo-indie", label: "Indo Indie & Galau" },
   { key: "global-pop-rnb", label: "Pop & R&B Global" },
+  { key: "house-music", label: "House Music" },
   { key: "phonk-electronic", label: "Phonk & Electronic" },
   { key: "chill-night", label: "Chill & Night Drive" },
   { key: "angel-gerxmvp", label: "ANGEL GERXMVP" },
@@ -65,6 +67,8 @@ interface HomeViewProps {
   onOpenProfileDrawer: () => void;
   onOpenEQ?: () => void;
   onNavigateTab: (tab: "library" | "search" | "aidj") => void;
+  onOpenMixPlaylist: (mix: SearchMixPlaylist) => void;
+  onOpenLibraryCollection: (kind: "favorites" | "offline") => void;
   topHitsOriginal: ChartTrack[];
   liveGlobalCharts: ChartTrack[];
   liveIdCharts: ChartTrack[];
@@ -84,6 +88,7 @@ interface HomeViewProps {
   favoriteTrackIds: Set<string>;
   offlineTrackIds: Set<string>;
   currentTrackId?: string;
+  isPlaying: boolean;
   downloadingTrackId: string | null;
   onPlayTrack: (track: Track, list?: Track[]) => void;
   onToggleFavorite: (track: Track) => void;
@@ -99,6 +104,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   onOpenProfileDrawer,
   onOpenEQ,
   onNavigateTab,
+  onOpenMixPlaylist,
+  onOpenLibraryCollection,
   topHitsOriginal,
   liveGlobalCharts,
   liveIdCharts,
@@ -118,6 +125,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   favoriteTrackIds,
   offlineTrackIds,
   currentTrackId,
+  isPlaying,
   downloadingTrackId,
   onPlayTrack,
   onToggleFavorite,
@@ -174,6 +182,16 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
     [curatedTracks]
   );
 
+  const houseMusicTracks = useMemo(
+    () => curatedTracks.filter((t) => t.moodCategory === "House Music"),
+    [curatedTracks]
+  );
+  const angelTracks = useMemo(
+    () => curatedTracks.filter((t) => /gerxmvp|say3am/i.test(`${t.title} ${t.artist}`)),
+    [curatedTracks]
+  );
+
+  // Clicking ANY shortcut opens its Playlist Detail / Library Collection (NEVER auto-plays!)
   const shortcuts = useMemo(
     () => [
       {
@@ -182,11 +200,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: savedTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
         icon: Heart,
         onClick: () => {
-          if (savedTracks.length > 0) {
-            onPlayTrack(savedTracks[0], savedTracks);
-          } else {
-            onNavigateTab("library");
-          }
+          onOpenLibraryCollection("favorites");
         },
       },
       {
@@ -195,11 +209,43 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: localTracks[0]?.coverUrl || moodFocusStudio,
         icon: Library,
         onClick: () => {
-          if (localTracks.length > 0) {
-            onPlayTrack(localTracks[0], localTracks);
-          } else {
-            onNavigateTab("library");
-          }
+          onOpenLibraryCollection("offline");
+        },
+      },
+      {
+        id: "house",
+        title: "House Music",
+        cover: houseMusicTracks[0]?.coverUrl || moodBeatPulse,
+        icon: Disc3,
+        onClick: () => {
+          onOpenMixPlaylist({
+            id: "home_mix_house_music",
+            title: "House Music Essentials",
+            description: "Deep House, Tropical House, dan Tech House pilihan resmi studio.",
+            coverUrl: houseMusicTracks[0]?.coverUrl || moodBeatPulse,
+            creator: "Spitifi Club",
+            badgeLabel: "House Music",
+            colorHex: "#0D7377",
+            tracks: houseMusicTracks,
+          });
+        },
+      },
+      {
+        id: "angel",
+        title: "ANGEL GERXMVP Mix",
+        cover: angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        icon: Sparkles,
+        onClick: () => {
+          onOpenMixPlaylist({
+            id: "home_mix_angel_gerxmvp",
+            title: "This Is GERXMVP",
+            description: "Katalog lengkap ANGEL, Sigilkrush, VORTEXX, dan kolaborasi resmi GERXMVP.",
+            coverUrl: angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            creator: "Spitifi Kurasi",
+            badgeLabel: "Playlist Artis",
+            colorHex: "#4E1B2B",
+            tracks: angelTracks,
+          });
         },
       },
       {
@@ -208,10 +254,16 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
         icon: Globe,
         onClick: () => {
-          if (popBaratTracks.length > 0) {
-            setActiveMoodHint("Top Hits Barat");
-            onPlayTrack(popBaratTracks[0], popBaratTracks);
-          }
+          onOpenMixPlaylist({
+            id: "home_mix_pop_barat",
+            title: "Top Hits Barat",
+            description: "Rilisan Pop & Global populer resmi sesuai tangga lagu Spotify.",
+            coverUrl: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            creator: "Spitifi Global",
+            badgeLabel: "Playlist Kurasi",
+            colorHex: "#7A1F4B",
+            tracks: popBaratTracks,
+          });
         },
       },
       {
@@ -220,10 +272,16 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
         icon: Disc3,
         onClick: () => {
-          if (indoSantaiTracks.length > 0) {
-            setActiveMoodHint("Indo Santai");
-            onPlayTrack(indoSantaiTracks[0], indoSantaiTracks);
-          }
+          onOpenMixPlaylist({
+            id: "home_mix_indo_santai",
+            title: "Indo Santai",
+            description: "Hits Indonesia dan indie pilihan dari Pamungkas, Tulus, Hindia, hingga Bernadya.",
+            coverUrl: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            creator: "Spitifi Indonesia",
+            badgeLabel: "Playlist Kurasi",
+            colorHex: "#006450",
+            tracks: indoSantaiTracks,
+          });
         },
       },
       {
@@ -232,10 +290,16 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
         icon: Sparkles,
         onClick: () => {
-          if (ngeBeatTracks.length > 0) {
-            setActiveMoodHint("Nge-Beat Lari");
-            onPlayTrack(ngeBeatTracks[0], ngeBeatTracks);
-          }
+          onOpenMixPlaylist({
+            id: "home_mix_nge_beat",
+            title: "Nge-Beat & Phonk Workout",
+            description: "Trek berenergi tinggi untuk olahraga, lari, dan night drive.",
+            coverUrl: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
+            creator: "Spitifi Workout",
+            badgeLabel: "Mix Energi",
+            colorHex: "#1E3A2F",
+            tracks: ngeBeatTracks,
+          });
         },
       },
       {
@@ -244,22 +308,30 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         cover: malamTracks[0]?.coverUrl || moodCalmNight,
         icon: Disc3,
         onClick: () => {
-          if (malamTracks.length > 0) {
-            setActiveMoodHint("Lagu Malam");
-            onPlayTrack(malamTracks[0], malamTracks);
-          }
+          onOpenMixPlaylist({
+            id: "home_mix_lagu_malam",
+            title: "Lagu Malam & R&B Chill",
+            description: "R&B lembut dan nuansa malam tenang dari SZA, NIKI, Frank Ocean, hingga keshi.",
+            coverUrl: malamTracks[0]?.coverUrl || moodCalmNight,
+            creator: "Spitifi Malam",
+            badgeLabel: "Chill Mix",
+            colorHex: "#1E3264",
+            tracks: malamTracks,
+          });
         },
       },
     ],
     [
       savedTracks,
       localTracks,
+      houseMusicTracks,
+      angelTracks,
       popBaratTracks,
       indoSantaiTracks,
       ngeBeatTracks,
       malamTracks,
-      onPlayTrack,
-      onNavigateTab,
+      onOpenLibraryCollection,
+      onOpenMixPlaylist,
     ]
   );
 
@@ -392,7 +464,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   alt={profile.username}
                   className="h-5 w-5 rounded-full object-cover"
                 />
-                <span className="font-bold text-white">AURA SOUND Studio</span>
+                <span className="font-bold text-white">Spitifi Studio</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-neutral-400">Global &amp; Indonesia</span>
               </div>
@@ -433,7 +505,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               key={sc.id}
               type="button"
               onClick={sc.onClick}
-              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-md bg-[#232323] pr-2.5 text-left transition-colors hover:bg-[#2E2E2E]"
+              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-md bg-[#232323] pr-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#2E2E2E] hover:shadow-lg"
             >
               <img
                 src={sc.cover}
@@ -552,6 +624,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   track={track}
                   rank={idx + 1}
                   isActive={track.id === currentTrackId}
+                  isPlaying={isPlaying}
                   isFavorite={favoriteTrackIds.has(track.id)}
                   isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                   isDownloading={downloadingTrackId === track.id}
@@ -616,6 +689,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 key={`rec_${track.id}`}
                 track={track}
                 isActive={track.id === currentTrackId}
+                isPlaying={isPlaying}
                 isFavorite={favoriteTrackIds.has(track.id)}
                 isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                 isDownloading={downloadingTrackId === track.id}
@@ -647,6 +721,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 key={`hist_${track.id}`}
                 track={track}
                 isActive={track.id === currentTrackId}
+                isPlaying={isPlaying}
                 isFavorite={favoriteTrackIds.has(track.id)}
                 isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
                 isDownloading={downloadingTrackId === track.id}

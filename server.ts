@@ -41,6 +41,7 @@ type MoodCategory =
   | "Pop Barat"
   | "Hip-Hop"
   | "Indo Santai"
+  | "House Music"
   | "Nge-Beat / Workout";
 
 interface NormalizedChartTrack {
@@ -80,7 +81,7 @@ async function fetchOfficialArtworkMeta(
     const first = json.results?.[0];
     if (!first) return { coverUrl: "" };
     return {
-      coverUrl: (first.artworkUrl100 || "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
+      coverUrl: (first.artworkUrl100 || "").replace(/\/\d+x\d+bb\./, "/800x800bb."),
       album: first.collectionName,
       duration: first.trackTimeMillis ? Math.round(first.trackTimeMillis / 1000) : undefined,
     };

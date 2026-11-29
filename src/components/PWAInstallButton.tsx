@@ -38,7 +38,7 @@ export const PWAInstallButton: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#181818] p-6 text-white">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold">Pasang AURA SOUND di iPhone</h3>
+                <h3 className="text-base font-bold">Pasang Spitifi di iPhone</h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
@@ -51,7 +51,7 @@ export const PWAInstallButton: React.FC = () => {
               <ol className="mt-4 space-y-2.5 text-sm leading-relaxed text-neutral-300">
                 <li>1. Ketuk tombol Share di bilah bawah Safari.</li>
                 <li>2. Gulir ke bawah dan pilih Add to Home Screen.</li>
-                <li>3. Ketuk Add untuk memakai AURA SOUND secara offline.</li>
+                <li>3. Ketuk Add untuk memakai Spitifi secara offline.</li>
               </ol>
               <button
                 type="button"

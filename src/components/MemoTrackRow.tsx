@@ -26,6 +26,7 @@ export interface MemoTrackRowProps {
   track: Track;
   rank?: number;
   isActive: boolean;
+  isPlaying?: boolean;
   isFavorite: boolean;
   isOfflineSaved: boolean;
   isDownloading: boolean;
@@ -48,6 +49,7 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
   track,
   rank,
   isActive,
+  isPlaying = false,
   isFavorite,
   isOfflineSaved,
   isDownloading,
@@ -73,15 +75,25 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
         isActive ? "bg-[#282828]" : "hover:bg-[#232323]"
       }`}
     >
-      {typeof rank === "number" && (
-        <span
-          className={`font-mono-tabular w-5 text-center text-xs font-semibold shrink-0 ${
-            isActive ? "text-[#1DB954]" : "text-neutral-400"
-          }`}
-        >
-          {rank}
-        </span>
-      )}
+      {typeof rank === "number" &&
+        (isActive && isPlaying ? (
+          <span
+            aria-label="Sedang diputar"
+            className="flex h-4 w-5 items-end justify-center gap-[2px] shrink-0"
+          >
+            <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-1" />
+            <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-2" />
+            <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-3" />
+          </span>
+        ) : (
+          <span
+            className={`font-mono-tabular w-5 text-center text-xs font-semibold shrink-0 ${
+              isActive ? "text-[#1DB954]" : "text-neutral-400"
+            }`}
+          >
+            {rank}
+          </span>
+        ))}
 
       <button
         type="button"
@@ -99,9 +111,19 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
           }}
           className="h-full w-full object-cover"
         />
-        <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-          <Play className="h-4 w-4 fill-white text-white" />
-        </span>
+        {isActive && isPlaying && typeof rank !== "number" ? (
+          <span className="absolute inset-0 flex items-center justify-center bg-black/55">
+            <span className="flex h-4 items-end gap-[2px]">
+              <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-1" />
+              <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-2" />
+              <span className="w-[3px] rounded-full bg-[#1ED760] spitifi-eq-bar-3" />
+            </span>
+          </span>
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+            <Play className="h-4 w-4 fill-white text-white" />
+          </span>
+        )}
       </button>
 
       <button

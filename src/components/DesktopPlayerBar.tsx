@@ -133,7 +133,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
         >
           <img
             src={track?.coverUrl || DEFAULT_COVER_IMAGE}
-            alt={track ? track.title : "AURA SOUND"}
+            alt={track ? track.title : "Spitifi"}
             referrerPolicy="no-referrer"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
