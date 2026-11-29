@@ -1,0 +1,1577 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Disc3,
+  FolderPlus,
+  Heart,
+  Home,
+  Library,
+  ListMusic,
+  Loader2,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Play,
+  Plus,
+  Search,
+  Sliders,
+  Sparkles,
+  Upload,
+  User,
+  X,
+} from "lucide-react";
+import type {
+  ChartTrack,
+  Playlist,
+  ProfileListeningStats,
+  Track,
+  UserProfile,
+} from "./types/music";
+import {
+  deleteLocalTrack,
+  deletePlaylist,
+  getAllLocalTracksMetadata,
+  getAllPlaylists,
+  getSavedOnlineTracks,
+  removeSavedOnlineTrack,
+  saveOnlineTrack,
+  savePlaylist,
+} from "./services/db";
+import {
+  DEFAULT_COVER_IMAGE,
+  downloadOnlineTrackToOffline,
+  importAudioFiles,
+} from "./services/trackImporter";
+import {
+  compressAvatarImageFile,
+  getAllProfiles,
+  getPersistedActiveProfile,
+  getProfileHiddenTrackIds,
+  getProfileListeningStats,
+  logoutCurrentSession,
+  recordProfileTrackPlay,
+  saveProfileHiddenTrackIds,
+  updateUserProfile,
+} from "./services/authProfile";
+import { INITIAL_TOP_HITS_CHART } from "./data/officialHits";
+import { useAuraPlayer } from "./hooks/useAuraPlayer";
+import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { ProfileAuthModal } from "./components/ProfileAuthModal";
+import { HomeView, chartItemToTrack } from "./components/HomeView";
+import { SearchView } from "./components/SearchView";
+import { LibraryView } from "./components/LibraryView";
+import { AIDJView } from "./components/AIDJView";
+import { ProfileSideDrawer } from "./components/ProfileSideDrawer";
+import { MobileBottomNav, type AppTabId } from "./components/MobileBottomNav";
+import { DesktopPlayerBar } from "./components/DesktopPlayerBar";
+import {
+  DesktopNowPlayingSidebar,
+  type RightSidebarTab,
+} from "./components/DesktopNowPlayingSidebar";
+import {
+  FullScreenPlayerModal,
+  type FullPlayerPanelTab,
+} from "./components/FullScreenPlayerModal";
+import { PWAInstallButton } from "./components/PWAInstallButton";
+
+const EMPTY_STATS: ProfileListeningStats = {
+  totalPlays: 0,
+  recentTracks: [],
+};
+
+const RECENT_SEARCH_PREFIX = "aura_sound_recent_searches_v1_";
+
+function loadRecentSearches(profileId?: string): string[] {
+  if (!profileId) return [];
+  try {
+    const raw = localStorage.getItem(`${RECENT_SEARCH_PREFIX}${profileId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string").slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(profileId: string, query: string): string[] {
+  const clean = query.trim();
+  if (!clean) return loadRecentSearches(profileId);
+  const existing = loadRecentSearches(profileId).filter(
+    (item) => item.toLowerCase() !== clean.toLowerCase()
+  );
+  const next = [clean, ...existing].slice(0, 8);
+  try {
+    localStorage.setItem(`${RECENT_SEARCH_PREFIX}${profileId}`, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+  return next;
+}
+
+export default function App() {
+  // Permanent Auto-Login: hydrate active session synchronously from localStorage
+  const [activeProfile, setActiveProfile] = useState<UserProfile | null>(() =>
+    getPersistedActiveProfile()
+  );
+  const [knownProfiles, setKnownProfiles] = useState<UserProfile[]>(() =>
+    getAllProfiles()
+  );
+
+  const [listeningStats, setListeningStats] = useState<ProfileListeningStats>(() =>
+    activeProfile ? getProfileListeningStats(activeProfile.id) : EMPTY_STATS
+  );
+
+  const handleTrackStarted = useCallback(
+    (track: Track) => {
+      if (!activeProfile) return;
+      const updated = recordProfileTrackPlay(activeProfile.id, track);
+      setListeningStats(updated);
+    },
+    [activeProfile]
+  );
+
+  const player = useAuraPlayer(activeProfile?.id, handleTrackStarted);
+  const {
+    currentTrack,
+    queue,
+    queueIndex,
+    isPlaying,
+    isUsingIframe,
+    duration,
+    isLoadingTrack,
+    ambientColor,
+    settings,
+    sleepRemaining,
+    analyserRef,
+    ytContainerRef,
+    subscribeTime,
+    playTrack,
+    togglePlayPause,
+    nextTrack,
+    prevTrack,
+    seekTo,
+    addToQueue,
+    removeFromQueue,
+    setQueueTracks,
+    setVolume,
+    toggleShuffle,
+    cycleRepeatMode,
+    setEQPreset,
+    setEQBand,
+    toggleBassBoost,
+    toggleVisualizer,
+    setSleepTimer,
+  } = player;
+
+  const isOnline = useOnlineStatus();
+
+  const quickFileInputRef = useRef<HTMLInputElement | null>(null);
+  const quickFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const topAvatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [localTracks, setLocalTracks] = useState<Track[]>([]);
+  const [savedTracks, setSavedTracks] = useState<Track[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [hiddenTrackIds, setHiddenTrackIds] = useState<Set<string>>(new Set());
+
+  // Immediately hydrate curated official studio catalog for 0ms initial load
+  const [topHitsOriginal, setTopHitsOriginal] = useState<ChartTrack[]>(
+    INITIAL_TOP_HITS_CHART
+  );
+  const [liveGlobalCharts, setLiveGlobalCharts] = useState<ChartTrack[]>([]);
+  const [liveIdCharts, setLiveIdCharts] = useState<ChartTrack[]>([]);
+  const [isLoadingCharts, setIsLoadingCharts] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<Track[]>([]);
+  const [isSearchingOnline, setIsSearchingOnline] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() =>
+    loadRecentSearches(activeProfile?.id)
+  );
+  const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
+
+  const [importProgress, setImportProgress] = useState<{
+    current: number;
+    total: number;
+    fileName: string;
+  } | null>(null);
+
+  const [activeTab, setActiveTab] = useState<AppTabId>("home");
+  const [tabHistory, setTabHistory] = useState<AppTabId[]>(["home"]);
+  const [tabHistoryIdx, setTabHistoryIdx] = useState(0);
+
+  const [leftSidebarExpanded, setLeftSidebarExpanded] = useState(false);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("now");
+
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
+  const [profileDrawerTab, setProfileDrawerTab] = useState<"overview" | "recent" | "eq">("overview");
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  // Strictly FALSE on initial start: land directly on Home with compact Mini-Player
+  const [isNowPlayingOpen, setIsNowPlayingOpen] = useState(false);
+  const [fullPlayerInitialTab, setFullPlayerInitialTab] =
+    useState<FullPlayerPanelTab>("stage");
+
+  const [downloadingTrackId, setDownloadingTrackId] = useState<string | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
+
+  const showToast = useCallback((message: string, durationMs = 3000) => {
+    setOfflineNotice(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setOfflineNotice((prev) => (prev === message ? null : prev));
+    }, durationMs);
+  }, []);
+
+  const navigateTab = useCallback(
+    (tab: AppTabId) => {
+      setActiveTab(tab);
+      setTabHistory((prev) => {
+        const current = prev[tabHistoryIdx];
+        if (current === tab) return prev;
+        const sliced = prev.slice(0, tabHistoryIdx + 1);
+        const next = [...sliced, tab].slice(-12);
+        setTabHistoryIdx(next.length - 1);
+        return next;
+      });
+    },
+    [tabHistoryIdx]
+  );
+
+  const handleNavBack = useCallback(() => {
+    if (tabHistoryIdx <= 0) return;
+    const nextIdx = tabHistoryIdx - 1;
+    setTabHistoryIdx(nextIdx);
+    setActiveTab(tabHistory[nextIdx]);
+  }, [tabHistory, tabHistoryIdx]);
+
+  const handleNavForward = useCallback(() => {
+    if (tabHistoryIdx >= tabHistory.length - 1) return;
+    const nextIdx = tabHistoryIdx + 1;
+    setTabHistoryIdx(nextIdx);
+    setActiveTab(tabHistory[nextIdx]);
+  }, [tabHistory, tabHistoryIdx]);
+
+  // Ctrl+K / Ctrl+L shortcut to focus search bar cleanly like Spotify Desktop
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "l" || e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        desktopSearchInputRef.current?.focus();
+        setDesktopSearchFocused(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const reloadLibraryData = useCallback(async () => {
+    const pid = activeProfile?.id;
+    const [locals, saved, pls] = await Promise.all([
+      getAllLocalTracksMetadata(),
+      getSavedOnlineTracks(pid),
+      getAllPlaylists(pid),
+    ]);
+    setLocalTracks(locals);
+    setSavedTracks(saved);
+    setPlaylists(pls);
+    return locals;
+  }, [activeProfile?.id]);
+
+  // Load profile-scoped library, hidden tracks, recent searches, and listening stats on login/switch
+  useEffect(() => {
+    if (!activeProfile) {
+      setListeningStats(EMPTY_STATS);
+      setRecentSearches([]);
+      return;
+    }
+    const storedHidden = getProfileHiddenTrackIds(activeProfile.id);
+    setHiddenTrackIds(new Set(storedHidden));
+    setListeningStats(getProfileListeningStats(activeProfile.id));
+    setRecentSearches(loadRecentSearches(activeProfile.id));
+
+    void reloadLibraryData().then((locals) => {
+      if (locals.length > 0 && queue.length === 0 && !currentTrack) {
+        setQueueTracks(locals, false);
+      }
+    });
+  }, [activeProfile, reloadLibraryData]);
+
+  // Hydrate full artwork & live charts while curated studio tracks are already visible at 0ms
+  useEffect(() => {
+    if (!activeProfile || !isOnline) return;
+    let cancelled = false;
+    setIsLoadingCharts(true);
+
+    Promise.all([
+      fetch("/api/online/charts?region=us").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/online/charts?region=id").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([usData, idData]) => {
+        if (cancelled) return;
+        const usTyped = usData as {
+          topHitsOriginal?: ChartTrack[];
+          charts?: ChartTrack[];
+        } | null;
+        const idTyped = idData as { charts?: ChartTrack[] } | null;
+
+        const curatedHits = usTyped?.topHitsOriginal || [];
+        if (curatedHits.length > 0) {
+          setTopHitsOriginal(curatedHits);
+        }
+        setLiveGlobalCharts(usTyped?.charts || []);
+        setLiveIdCharts(idTyped?.charts || []);
+
+        const seedQueue = curatedHits.length > 0 ? curatedHits : INITIAL_TOP_HITS_CHART;
+        if (seedQueue.length > 0 && queue.length === 0 && !currentTrack) {
+          setQueueTracks(seedQueue.slice(0, 10).map(chartItemToTrack), false);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoadingCharts(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProfile, isOnline]);
+
+  const favoriteTrackIds = useMemo(
+    () => new Set(savedTracks.map((t) => t.id)),
+    [savedTracks]
+  );
+
+  const offlineTrackIds = useMemo(
+    () => new Set(localTracks.map((t) => t.id)),
+    [localTracks]
+  );
+
+  const allKnownTracks = useMemo(() => {
+    const seen = new Map<string, Track>();
+    for (const t of localTracks) seen.set(t.id, t);
+    for (const t of savedTracks) if (!seen.has(t.id)) seen.set(t.id, t);
+    for (const t of searchResults) if (!seen.has(t.id)) seen.set(t.id, t);
+    for (const c of [...topHitsOriginal, ...liveGlobalCharts, ...liveIdCharts]) {
+      if (!seen.has(c.id)) seen.set(c.id, chartItemToTrack(c));
+    }
+    return Array.from(seen.values());
+  }, [localTracks, savedTracks, searchResults, topHitsOriginal, liveGlobalCharts, liveIdCharts]);
+
+  // Zero-delay instant client-side matches across local + curated + saved tracks
+  const instantSearchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as Track[];
+    return allKnownTracks
+      .filter(
+        (t) =>
+          !hiddenTrackIds.has(t.id) &&
+          (t.title.toLowerCase().includes(q) ||
+            t.artist.toLowerCase().includes(q) ||
+            t.album.toLowerCase().includes(q))
+      )
+      .slice(0, 6);
+  }, [allKnownTracks, hiddenTrackIds, searchQuery]);
+
+  const executeLiveOnlineSearch = useCallback(
+    async (rawQuery: string, recordRecent = false) => {
+      const q = rawQuery.trim();
+      if (!q) {
+        if (searchAbortRef.current) searchAbortRef.current.abort();
+        setSearchResults([]);
+        setIsSearchingOnline(false);
+        return;
+      }
+      if (recordRecent && activeProfile) {
+        setRecentSearches(saveRecentSearch(activeProfile.id, q));
+      }
+      if (!isOnline) {
+        if (recordRecent) showToast("Pencarian online membutuhkan koneksi internet.");
+        return;
+      }
+
+      if (searchAbortRef.current) {
+        searchAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setIsSearchingOnline(true);
+      try {
+        const resp = await fetch(`/api/online/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
+        if (!resp.ok) throw new Error("Gagal mencari lagu resmi");
+        const data = (await resp.json()) as { tracks?: Track[] };
+        if (controller.signal.aborted) return;
+        setSearchResults((data.tracks || []).map((t) => ({ ...t, addedAt: Date.now() })));
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (recordRecent) {
+          showToast(err instanceof Error ? err.message : "Pencarian lagu online gagal.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearchingOnline(false);
+        }
+      }
+    },
+    [activeProfile, isOnline, showToast]
+  );
+
+  // Live 160ms debounced search-as-you-type for zero perceived delay
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      if (searchAbortRef.current) searchAbortRef.current.abort();
+      setSearchResults([]);
+      setIsSearchingOnline(false);
+      return;
+    }
+    if (q.length < 2 || !isOnline) return;
+    const timer = setTimeout(() => {
+      void executeLiveOnlineSearch(q, false);
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [searchQuery, isOnline, executeLiveOnlineSearch]);
+
+  const handleSubmitSearch = useCallback(
+    async (rawQuery: string) => {
+      await executeLiveOnlineSearch(rawQuery, true);
+    },
+    [executeLiveOnlineSearch]
+  );
+
+  const handleClearSearch = useCallback(() => {
+    if (searchAbortRef.current) searchAbortRef.current.abort();
+    setSearchQuery("");
+    setSearchResults([]);
+    setIsSearchingOnline(false);
+  }, []);
+
+  const handlePlayUrl = useCallback(
+    async (rawUrl: string) => {
+      if (!isOnline) {
+        throw new Error("Memutar URL online membutuhkan koneksi internet.");
+      }
+      const isYoutube = /youtube\.com|youtu\.be|music\.youtube\.com/i.test(rawUrl);
+      if (isYoutube) {
+        const resp = await fetch(`/api/online/youtube-info?url=${encodeURIComponent(rawUrl)}`);
+        if (!resp.ok) throw new Error("URL YouTube tidak valid.");
+        const track = (await resp.json()) as Track;
+        await playTrack({ ...track, addedAt: Date.now() });
+        return;
+      }
+
+      let parsed: URL;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        throw new Error("Masukkan URL YouTube atau direct audio (.mp3) yang valid.");
+      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        throw new Error("URL harus diawali https:// atau http://");
+      }
+      const streamTrack: Track = {
+        id: `stream_${Date.now()}`,
+        title: parsed.pathname.split("/").pop() || parsed.hostname,
+        artist: "Direct Stream URL",
+        album: parsed.hostname,
+        duration: 0,
+        format: "STREAM FULL",
+        coverUrl: DEFAULT_COVER_IMAGE,
+        streamUrl: parsed.toString(),
+        sourceType: "stream",
+        downloadable: true,
+        addedAt: Date.now(),
+      };
+      await playTrack(streamTrack);
+    },
+    [isOnline, playTrack]
+  );
+
+  const handleImportFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const added = await importAudioFiles(files, (current, total, fileName) => {
+        setImportProgress({ current, total, fileName });
+      });
+      setImportProgress(null);
+      await reloadLibraryData();
+
+      if (added.length > 0) {
+        showToast(`${added.length} lagu offline ditambahkan ke perangkat.`);
+        if (!currentTrack) {
+          void playTrack(added[0], added);
+        }
+      }
+
+      setTimeout(() => {
+        void reloadLibraryData();
+      }, 2800);
+    },
+    [currentTrack, playTrack, reloadLibraryData, showToast]
+  );
+
+  const handleFolderPick = useCallback(async () => {
+    const win = window as unknown as {
+      showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+    };
+    if (win.showDirectoryPicker) {
+      try {
+        const dirHandle = await win.showDirectoryPicker();
+        const collected: File[] = [];
+        const walk = async (dir: FileSystemDirectoryHandle) => {
+          const entries = (dir as unknown as {
+            values: () => AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+          }).values();
+          for await (const entry of entries) {
+            if (entry.kind === "file") {
+              collected.push(await entry.getFile());
+            } else if (entry.kind === "directory") {
+              await walk(entry);
+            }
+          }
+        };
+        await walk(dirHandle);
+        if (collected.length > 0) {
+          await handleImportFiles(collected);
+        }
+        return;
+      } catch {
+        // user cancelled or API unsupported, fallback to hidden input
+      }
+    }
+    quickFolderInputRef.current?.click();
+  }, [handleImportFiles]);
+
+  const handleDeleteLocalTrack = useCallback(
+    async (id: string) => {
+      await deleteLocalTrack(id);
+      await reloadLibraryData();
+      showToast("Lagu offline dihapus dari perangkat.");
+    },
+    [reloadLibraryData, showToast]
+  );
+
+  const handleToggleFavorite = useCallback(
+    async (track: Track) => {
+      if (!activeProfile) return;
+      const exists = favoriteTrackIds.has(track.id);
+      if (exists) {
+        await removeSavedOnlineTrack(track.id, activeProfile.id);
+      } else {
+        await saveOnlineTrack({ ...track, addedAt: Date.now() }, activeProfile.id);
+      }
+      await reloadLibraryData();
+    },
+    [activeProfile, favoriteTrackIds, reloadLibraryData]
+  );
+
+  const handleHideTrack = useCallback(
+    (trackId: string) => {
+      if (!activeProfile) return;
+      setHiddenTrackIds((prev) => {
+        const next = new Set(prev);
+        next.add(trackId);
+        saveProfileHiddenTrackIds(activeProfile.id, Array.from(next));
+        return next;
+      });
+      showToast("Lagu disembunyikan dari daftar rekomendasi.");
+    },
+    [activeProfile, showToast]
+  );
+
+  const handleHideAndSkip = useCallback(
+    (trackId: string) => {
+      handleHideTrack(trackId);
+      if (currentTrack?.id === trackId) {
+        nextTrack();
+      }
+    },
+    [currentTrack?.id, handleHideTrack, nextTrack]
+  );
+
+  const handleResetHiddenTracks = useCallback(() => {
+    if (!activeProfile) return;
+    setHiddenTrackIds(new Set());
+    saveProfileHiddenTrackIds(activeProfile.id, []);
+    showToast("Semua lagu tersembunyi telah dipulihkan.");
+  }, [activeProfile, showToast]);
+
+  const handleCreatePlaylist = useCallback(
+    async (name: string) => {
+      if (!activeProfile) return;
+      const pl: Playlist = {
+        id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        trackIds: [],
+        createdAt: Date.now(),
+        profileId: activeProfile.id,
+      };
+      await savePlaylist(pl, activeProfile.id);
+      await reloadLibraryData();
+      showToast(`Playlist "${name}" dibuat.`);
+    },
+    [activeProfile, reloadLibraryData, showToast]
+  );
+
+  const handleDeletePlaylist = useCallback(
+    async (id: string) => {
+      await deletePlaylist(id);
+      await reloadLibraryData();
+    },
+    [reloadLibraryData]
+  );
+
+  const handleAddTrackToPlaylist = useCallback(
+    async (playlistId: string, trackId: string) => {
+      if (!activeProfile) return;
+      const target = playlists.find((p) => p.id === playlistId);
+      if (!target || target.trackIds.includes(trackId)) return;
+      await savePlaylist(
+        {
+          ...target,
+          trackIds: [...target.trackIds, trackId],
+        },
+        activeProfile.id
+      );
+      await reloadLibraryData();
+      showToast(`Ditambahkan ke "${target.name}".`);
+    },
+    [activeProfile, playlists, reloadLibraryData, showToast]
+  );
+
+  const handleRemoveTrackFromPlaylist = useCallback(
+    async (playlistId: string, trackId: string) => {
+      if (!activeProfile) return;
+      const target = playlists.find((p) => p.id === playlistId);
+      if (!target) return;
+      await savePlaylist(
+        {
+          ...target,
+          trackIds: target.trackIds.filter((id) => id !== trackId),
+        },
+        activeProfile.id
+      );
+      await reloadLibraryData();
+    },
+    [activeProfile, playlists, reloadLibraryData]
+  );
+
+  const handleSaveOfflineTrack = useCallback(
+    async (track: Track) => {
+      if (downloadingTrackId) return;
+      setDownloadingTrackId(track.id);
+      try {
+        await downloadOnlineTrackToOffline(track);
+        await reloadLibraryData();
+        showToast(`"${track.title}" tersimpan ke Musik Offline Lokal.`);
+        setTimeout(() => {
+          void reloadLibraryData();
+        }, 2800);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Gagal menyimpan lagu ke penyimpanan offline.",
+          3600
+        );
+      } finally {
+        setDownloadingTrackId(null);
+      }
+    },
+    [downloadingTrackId, reloadLibraryData, showToast]
+  );
+
+  const handleUpdateAvatar = useCallback(
+    (avatarUrl: string) => {
+      if (!activeProfile) return;
+      const updated = updateUserProfile(activeProfile.id, { avatarUrl });
+      if (updated) {
+        setActiveProfile(updated);
+        setKnownProfiles(getAllProfiles());
+        showToast("Foto profil berhasil diperbarui.");
+      }
+    },
+    [activeProfile, showToast]
+  );
+
+  const handleTopAvatarFileUpload = async (file: File) => {
+    try {
+      const dataUrl = await compressAvatarImageFile(file);
+      handleUpdateAvatar(dataUrl);
+      setAccountMenuOpen(false);
+    } catch {
+      showToast("Format gambar tidak didukung.");
+    }
+  };
+
+  const handlePlayTrack = useCallback(
+    (track: Track, list?: Track[]) => {
+      void playTrack(track, list);
+    },
+    [playTrack]
+  );
+
+  const handleTogglePlayPause = useCallback(() => {
+    void togglePlayPause();
+  }, [togglePlayPause]);
+
+  const handleOpenProfileDrawer = useCallback(() => {
+    setProfileDrawerTab("overview");
+    setProfileDrawerOpen(true);
+  }, []);
+
+  const handleOpenMobileEQ = useCallback(() => {
+    setProfileDrawerTab("eq");
+    setProfileDrawerOpen(true);
+  }, []);
+
+  const handleNavigateFromHome = useCallback(
+    (tab: "library" | "search" | "aidj") => {
+      navigateTab(tab);
+    },
+    [navigateTab]
+  );
+
+  const handleOpenFullPlayer = useCallback(() => {
+    setFullPlayerInitialTab("stage");
+    setIsNowPlayingOpen(true);
+  }, []);
+
+  const handleOpenFullTab = useCallback((tab: "lyrics" | "eq" | "queue") => {
+    setFullPlayerInitialTab(tab);
+    setIsNowPlayingOpen(true);
+  }, []);
+
+  const handleClearQueue = useCallback(() => {
+    setQueueTracks([]);
+  }, [setQueueTracks]);
+
+  const handleLogoutSwitchProfile = useCallback(() => {
+    logoutCurrentSession();
+    setKnownProfiles(getAllProfiles());
+    setActiveProfile(null);
+    setAccountMenuOpen(false);
+    setProfileDrawerOpen(false);
+  }, []);
+
+  // Permanent Auto-Login Gate: render auth screen only when no persistent session exists
+  if (!activeProfile) {
+    return (
+      <ProfileAuthModal
+        existingProfiles={knownProfiles}
+        onAuthenticated={(profile) => {
+          setKnownProfiles(getAllProfiles());
+          setActiveProfile(profile);
+        }}
+      />
+    );
+  }
+
+  const isCurrentFavorite = Boolean(currentTrack && favoriteTrackIds.has(currentTrack.id));
+  const isCurrentOfflineSaved = Boolean(
+    currentTrack && offlineTrackIds.has(`local_dl_${currentTrack.id}`)
+  );
+
+  const dropdownOnlineMatches = searchResults
+    .filter((t) => !hiddenTrackIds.has(t.id))
+    .slice(0, 6);
+  const dropdownTracks =
+    dropdownOnlineMatches.length > 0 ? dropdownOnlineMatches : instantSearchMatches;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#121212] text-white lg:h-screen lg:overflow-hidden lg:bg-black">
+      {/* Hidden Quick File, Folder & Profile Photo Inputs */}
+      <input
+        ref={quickFileInputRef}
+        type="file"
+        multiple
+        accept=".mp3,.m4a,.flac,.wav,.ogg,.aac,.opus,audio/*"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void handleImportFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={quickFolderInputRef}
+        type="file"
+        multiple
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void handleImportFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={topAvatarFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleTopAvatarFileUpload(f);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Persistent Hidden Audio-Focused YouTube IFrame Host */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0"
+      >
+        <div ref={ytContainerRef} />
+      </div>
+
+      {/* Lightweight Toast Notification */}
+      {offlineNotice && (
+        <div className="pointer-events-none fixed inset-x-0 top-4 lg:top-16 z-50 flex justify-center px-4">
+          <div className="rounded-full bg-[#282828] border border-white/10 px-4 py-2 text-xs font-semibold text-white shadow-2xl">
+            {offlineNotice}
+          </div>
+        </div>
+      )}
+
+      {/* Spotify Desktop Top Global Navigation & Instant Search Bar */}
+      <header className="hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-black px-3">
+        {/* Left: Brand + Back/Forward Arrows */}
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigateTab("home")}
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#1A1A1A] transition-colors"
+            title="AURA SOUND Home"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1DB954] text-[#121212]">
+              <Disc3 className="h-4.5 w-4.5" />
+            </div>
+            <span className="text-xs font-black tracking-[0.14em] text-white">
+              AURA SOUND
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={tabHistoryIdx <= 0}
+              onClick={handleNavBack}
+              aria-label="Halaman sebelumnya"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#121212] text-neutral-300 hover:text-white disabled:opacity-35"
+            >
+              <ChevronLeft className="h-4.5 w-4.5" />
+            </button>
+            <button
+              type="button"
+              disabled={tabHistoryIdx >= tabHistory.length - 1}
+              onClick={handleNavForward}
+              aria-label="Halaman berikutnya"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#121212] text-neutral-300 hover:text-white disabled:opacity-35"
+            >
+              <ChevronRight className="h-4.5 w-4.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Center: Circular Home Icon + Wide Pill Search Bar with Zero-Delay Dropdown */}
+        <div className="relative flex flex-1 max-w-[560px] items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigateTab("home")}
+            aria-label="Home"
+            title="Home"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
+              activeTab === "home"
+                ? "bg-[#282828] text-white"
+                : "bg-[#1F1F1F] text-neutral-400 hover:text-white"
+            }`}
+          >
+            <Home className="h-5 w-5" />
+          </button>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setDesktopSearchFocused(false);
+              navigateTab("search");
+              void handleSubmitSearch(searchQuery);
+            }}
+            className="flex h-10 flex-1 items-center gap-2.5 rounded-full bg-[#1F1F1F] px-3.5 hover:bg-[#2A2A2A] focus-within:ring-2 focus-within:ring-white/80 transition-colors"
+          >
+            <Search className="h-4.5 w-4.5 text-neutral-400 shrink-0" />
+            <input
+              ref={desktopSearchInputRef}
+              type="text"
+              value={searchQuery}
+              onFocus={() => setDesktopSearchFocused(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setDesktopSearchFocused(true);
+              }}
+              placeholder="Apa yang ingin kamu putar?"
+              className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-neutral-400 focus:outline-none"
+            />
+            {isSearchingOnline && (
+              <Loader2 className="h-4 w-4 animate-spin text-[#1DB954] shrink-0" />
+            )}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Hapus kata kunci"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+              Ctrl L
+            </span>
+          </form>
+
+          {/* Instant Search & Recent Searches Dropdown (Matches Screenshot 818) */}
+          {desktopSearchFocused && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setDesktopSearchFocused(false)}
+              />
+              <div className="aura-scroll absolute left-12 right-0 top-12 z-40 max-h-[420px] overflow-y-auto rounded-2xl border border-white/10 bg-[#242424] p-3 shadow-2xl space-y-2">
+                {searchQuery.trim() ? (
+                  <>
+                    <div className="flex items-center justify-between px-2">
+                      <span className="text-xs font-bold text-white">
+                        Hasil Cepat {isSearchingOnline ? "· Mencari..." : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopSearchFocused(false);
+                          navigateTab("search");
+                          void handleSubmitSearch(searchQuery);
+                        }}
+                        className="text-[11px] font-semibold text-[#1ED760] hover:underline"
+                      >
+                        Lihat semua di Cari
+                      </button>
+                    </div>
+
+                    {dropdownTracks.length === 0 ? (
+                      <p className="px-2 py-4 text-center text-xs text-neutral-400">
+                        {isSearchingOnline
+                          ? "Mencari rekaman resmi..."
+                          : "Tekan Enter untuk mencari lagu resmi online."}
+                      </p>
+                    ) : (
+                      <div className="space-y-1">
+                        {dropdownTracks.map((tr) => (
+                          <button
+                            key={`top_drop_${tr.id}`}
+                            type="button"
+                            onClick={() => {
+                              if (activeProfile && searchQuery.trim()) {
+                                setRecentSearches(
+                                  saveRecentSearch(activeProfile.id, tr.title)
+                                );
+                              }
+                              setDesktopSearchFocused(false);
+                              handlePlayTrack(tr, dropdownTracks);
+                            }}
+                            className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/10 transition-colors"
+                          >
+                            <img
+                              src={tr.coverUrl || DEFAULT_COVER_IMAGE}
+                              alt={tr.title}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                              }}
+                              className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-white">
+                                {tr.title}
+                              </p>
+                              <p className="truncate text-xs text-neutral-400">
+                                {tr.sourceType === "local" ? "Offline" : "Lagu"} · {tr.artist}
+                              </p>
+                            </div>
+                            <Play className="h-4 w-4 text-[#1ED760] shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="px-2 text-xs font-bold text-white">
+                      Pencarian Terakhir
+                    </p>
+                    {recentSearches.length === 0 ? (
+                      <div className="space-y-1">
+                        {topHitsOriginal.slice(0, 5).map((hit) => {
+                          const tr = chartItemToTrack(hit);
+                          return (
+                            <button
+                              key={`sug_${hit.id}`}
+                              type="button"
+                              onClick={() => {
+                                setDesktopSearchFocused(false);
+                                handlePlayTrack(tr);
+                              }}
+                              className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/10 transition-colors"
+                            >
+                              <img
+                                src={hit.coverUrl || DEFAULT_COVER_IMAGE}
+                                alt={hit.title}
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src =
+                                    DEFAULT_COVER_IMAGE;
+                                }}
+                                className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-white">
+                                  {hit.title}
+                                </p>
+                                <p className="truncate text-xs text-neutral-400">
+                                  Lagu · {hit.artist}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        {recentSearches.map((term) => (
+                          <button
+                            key={`rec_q_${term}`}
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery(term);
+                              setDesktopSearchFocused(false);
+                              navigateTab("search");
+                              void executeLiveOnlineSearch(term, false);
+                            }}
+                            className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-white/10 transition-colors"
+                          >
+                            <Clock className="h-4 w-4 text-neutral-400 shrink-0" />
+                            <span className="truncate text-sm font-medium text-white">
+                              {term}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Right: AI DJ + Offline Import + Profile Avatar Account Dropdown (Matches Screenshot 815) */}
+        <div className="relative flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
+
+          <button
+            type="button"
+            onClick={() => navigateTab("aidj")}
+            title="AI Mood DJ"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+              activeTab === "aidj"
+                ? "bg-[#1DB954] text-[#121212]"
+                : "bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>AI DJ</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => quickFileInputRef.current?.click()}
+            title="Tambah File Audio Offline"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1F1F1F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A] transition-colors"
+          >
+            <Upload className="h-3.5 w-3.5 text-[#1ED760]" />
+            <span>Impor Offline</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+            aria-label="Menu Akun"
+            title={activeProfile.username}
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-[#242424] hover:scale-105 hover:border-[#1DB954] transition"
+          >
+            <img
+              src={activeProfile.avatarUrl}
+              alt={activeProfile.username}
+              className="h-full w-full object-cover"
+            />
+          </button>
+
+          {accountMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setAccountMenuOpen(false)}
+              />
+              <div className="absolute right-0 top-11 z-40 w-60 rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-2xl">
+                <div className="flex items-center gap-2.5 border-b border-white/10 px-3 py-2.5 mb-1">
+                  <img
+                    src={activeProfile.avatarUrl}
+                    alt={activeProfile.username}
+                    className="h-9 w-9 rounded-full object-cover shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-white">
+                      {activeProfile.username}
+                    </p>
+                    <p className="text-[11px] text-[#1ED760]">Auto-Login Aktif</p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => topAvatarFileInputRef.current?.click()}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <Camera className="h-4 w-4 text-[#1ED760]" />
+                  <span>Ganti Foto Profil (Upload)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    setProfileDrawerOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <User className="h-4 w-4 text-neutral-300" />
+                  <span>Profil &amp; Statistik</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    setRightSidebarOpen(true);
+                    setRightSidebarTab("eq");
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <Sliders className="h-4 w-4 text-neutral-300" />
+                  <span>5-Band Equalizer</span>
+                </button>
+
+                <div className="my-1 border-t border-white/10" />
+
+                <button
+                  type="button"
+                  onClick={handleLogoutSwitchProfile}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Keluar / Ganti Akun</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* Main 3-Column Desktop Workspace (or centered Mobile Viewport) */}
+      <div className="flex flex-1 min-h-0 lg:gap-2 lg:px-2">
+        {/* Desktop Collapsible Left Library Rail (72px compact / 255px expanded matching Screenshots) */}
+        <aside
+          className={`hidden lg:flex shrink-0 flex-col justify-between rounded-xl bg-[#121212] p-2.5 transition-all duration-150 ${
+            leftSidebarExpanded ? "w-[255px]" : "w-[72px]"
+          }`}
+        >
+          <div className="space-y-3">
+            {/* Collapse Toggle + Plus Import */}
+            <div
+              className={`flex items-center ${
+                leftSidebarExpanded ? "justify-between px-1" : "flex-col gap-2"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setLeftSidebarExpanded((v) => !v)}
+                title={leftSidebarExpanded ? "Perkecil Sidebar" : "Perluas Koleksi Kamu"}
+                aria-label="Toggle ukuran sidebar koleksi"
+                className="flex h-10 items-center gap-2 rounded-lg px-2 text-neutral-300 hover:bg-[#1F1F1F] hover:text-white"
+              >
+                {leftSidebarExpanded ? (
+                  <PanelLeftClose className="h-5 w-5 shrink-0" />
+                ) : (
+                  <PanelLeftOpen className="h-5 w-5 shrink-0" />
+                )}
+                {leftSidebarExpanded && (
+                  <span className="text-sm font-bold whitespace-nowrap">Koleksi Kamu</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => quickFileInputRef.current?.click()}
+                title="Tambah File Audio Offline"
+                aria-label="Tambah File Audio Offline"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-neutral-200 hover:bg-[#2A2A2A] hover:text-white"
+              >
+                <Plus className="h-4.5 w-4.5" />
+              </button>
+            </div>
+
+            {/* Library Tiles: Liked Songs + Musik Offline + Playlists */}
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => navigateTab("library")}
+                title="Lagu yang Disukai"
+                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                  leftSidebarExpanded ? "justify-start" : "justify-center"
+                }`}
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-md bg-gradient-to-br from-[#450af5] to-[#8e8ee5] shrink-0">
+                  <Heart className="h-5 w-5 fill-white text-white" />
+                </div>
+                {leftSidebarExpanded && (
+                  <div className="min-w-0 text-left">
+                    <p className="truncate text-xs font-bold text-white">
+                      Lagu yang Disukai
+                    </p>
+                    <p className="truncate text-[11px] text-neutral-400">
+                      Playlist · {savedTracks.length} lagu
+                    </p>
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateTab("library")}
+                title="Musik Offline"
+                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                  leftSidebarExpanded ? "justify-start" : "justify-center"
+                }`}
+              >
+                <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#1DB954]/20 border border-[#1DB954]/30 shrink-0">
+                  <Library className="h-5 w-5 text-[#1ED760]" />
+                </div>
+                {leftSidebarExpanded && (
+                  <div className="min-w-0 text-left">
+                    <p className="truncate text-xs font-bold text-white">
+                      Musik Offline
+                    </p>
+                    <p className="truncate text-[11px] text-neutral-400">
+                      Lokal · {localTracks.length} lagu
+                    </p>
+                  </div>
+                )}
+              </button>
+
+              {playlists.slice(0, 6).map((pl) => {
+                const firstTrack = allKnownTracks.find((t) => pl.trackIds.includes(t.id));
+                return (
+                  <button
+                    key={`rail_pl_${pl.id}`}
+                    type="button"
+                    onClick={() => navigateTab("library")}
+                    title={pl.name}
+                    className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                      leftSidebarExpanded ? "justify-start" : "justify-center"
+                    }`}
+                  >
+                    {firstTrack?.coverUrl ? (
+                      <img
+                        src={firstTrack.coverUrl}
+                        alt={pl.name}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="h-11 w-11 rounded-md object-cover shrink-0 bg-[#282828]"
+                      />
+                    ) : (
+                      <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#282828] shrink-0">
+                        <ListMusic className="h-5 w-5 text-neutral-400" />
+                      </div>
+                    )}
+                    {leftSidebarExpanded && (
+                      <div className="min-w-0 text-left">
+                        <p className="truncate text-xs font-bold text-white">{pl.name}</p>
+                        <p className="truncate text-[11px] text-neutral-400">
+                          Playlist · {pl.trackIds.length} lagu
+                        </p>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Folder Import Trigger */}
+          <div className="border-t border-white/[0.08] pt-2.5 space-y-1.5">
+            <button
+              type="button"
+              onClick={() => void handleFolderPick()}
+              title="Impor Folder Musik"
+              aria-label="Impor Folder Musik"
+              className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-xs font-semibold text-neutral-300 hover:bg-[#1F1F1F] hover:text-white ${
+                leftSidebarExpanded ? "justify-start" : "justify-center"
+              }`}
+            >
+              <FolderPlus className="h-5 w-5 text-[#1DB954] shrink-0" />
+              {leftSidebarExpanded && <span className="truncate">Impor Folder</span>}
+            </button>
+          </div>
+        </aside>
+
+        {/* Scrollable Center Main Stage (Native full-width on Phone, comfortable max-w-3xl on Tablet, full panel on PC) */}
+        <main className="aura-scroll flex-1 min-w-0 bg-[#121212] px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-36 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
+          <div className="mx-auto w-full md:max-w-3xl lg:max-w-none">
+            {activeTab === "home" && (
+              <HomeView
+                profile={activeProfile}
+                onOpenProfileDrawer={handleOpenProfileDrawer}
+                onOpenEQ={handleOpenMobileEQ}
+                onNavigateTab={handleNavigateFromHome}
+                topHitsOriginal={topHitsOriginal}
+                liveGlobalCharts={liveGlobalCharts}
+                liveIdCharts={liveIdCharts}
+                isLoadingCharts={isLoadingCharts}
+                localTracks={localTracks}
+                savedTracks={savedTracks}
+                playlists={playlists}
+                recentEntries={listeningStats.recentTracks}
+                hiddenTrackIds={hiddenTrackIds}
+                favoriteTrackIds={favoriteTrackIds}
+                offlineTrackIds={offlineTrackIds}
+                currentTrackId={currentTrack?.id}
+                downloadingTrackId={downloadingTrackId}
+                onPlayTrack={handlePlayTrack}
+                onToggleFavorite={handleToggleFavorite}
+                onAddToQueue={addToQueue}
+                onSaveOffline={handleSaveOfflineTrack}
+                onHideTrack={handleHideTrack}
+                onResetHiddenTracks={handleResetHiddenTracks}
+                onAddTrackToPlaylist={handleAddTrackToPlaylist}
+              />
+            )}
+
+            {activeTab === "search" && (
+              <SearchView
+                topHitsOriginal={topHitsOriginal}
+                localTracks={localTracks}
+                playlists={playlists}
+                hiddenTrackIds={hiddenTrackIds}
+                favoriteTrackIds={favoriteTrackIds}
+                offlineTrackIds={offlineTrackIds}
+                currentTrackId={currentTrack?.id}
+                downloadingTrackId={downloadingTrackId}
+                searchQuery={searchQuery}
+                searchResults={searchResults}
+                isSearchingOnline={isSearchingOnline}
+                onSearchQueryChange={setSearchQuery}
+                onSubmitSearch={handleSubmitSearch}
+                onClearSearch={handleClearSearch}
+                onPlayUrl={handlePlayUrl}
+                onImportFiles={handleImportFiles}
+                onPlayTrack={handlePlayTrack}
+                onToggleFavorite={handleToggleFavorite}
+                onAddToQueue={addToQueue}
+                onSaveOffline={handleSaveOfflineTrack}
+                onHideTrack={handleHideTrack}
+                onAddTrackToPlaylist={handleAddTrackToPlaylist}
+              />
+            )}
+
+            {activeTab === "library" && (
+              <LibraryView
+                profile={activeProfile}
+                localTracks={localTracks}
+                savedTracks={savedTracks}
+                playlists={playlists}
+                allKnownTracks={allKnownTracks}
+                favoriteTrackIds={favoriteTrackIds}
+                offlineTrackIds={offlineTrackIds}
+                currentTrackId={currentTrack?.id}
+                downloadingTrackId={downloadingTrackId}
+                importProgress={importProgress}
+                onImportFiles={handleImportFiles}
+                onPlayTrack={handlePlayTrack}
+                onToggleFavorite={handleToggleFavorite}
+                onAddToQueue={addToQueue}
+                onSaveOffline={handleSaveOfflineTrack}
+                onDeleteLocalTrack={handleDeleteLocalTrack}
+                onCreatePlaylist={handleCreatePlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+                onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+              />
+            )}
+
+            {activeTab === "aidj" && (
+              <AIDJView
+                localTracks={localTracks}
+                onPlayTrack={handlePlayTrack}
+                onApplyEQPreset={setEQPreset}
+              />
+            )}
+          </div>
+        </main>
+
+        {/* Desktop Right Now Playing Sidebar (Matches Screenshots 814-818) */}
+        <DesktopNowPlayingSidebar
+          open={rightSidebarOpen}
+          activeTab={rightSidebarTab}
+          onChangeTab={setRightSidebarTab}
+          onClose={() => setRightSidebarOpen(false)}
+          track={currentTrack}
+          queue={queue}
+          queueIndex={queueIndex}
+          ambientColor={ambientColor}
+          isPlaying={isPlaying}
+          isLoading={isLoadingTrack}
+          isUsingIframe={isUsingIframe}
+          duration={duration}
+          settings={settings}
+          analyserRef={analyserRef}
+          isFavorite={isCurrentFavorite}
+          subscribeTime={subscribeTime}
+          onToggleFavorite={handleToggleFavorite}
+          onHideAndSkip={handleHideAndSkip}
+          onOpenFullLyrics={() => handleOpenFullTab("lyrics")}
+          onOpenFullPlayer={handleOpenFullPlayer}
+          onSelectPreset={setEQPreset}
+          onChangeBand={setEQBand}
+          onToggleBassBoost={toggleBassBoost}
+          onSelectQueueTrack={handlePlayTrack}
+          onRemoveQueueIndex={removeFromQueue}
+          onClearQueue={handleClearQueue}
+        />
+      </div>
+
+      {/* Desktop Symmetrical Bottom Player Bar */}
+      <DesktopPlayerBar
+        track={currentTrack}
+        isPlaying={isPlaying}
+        isLoading={isLoadingTrack}
+        duration={duration}
+        volume={settings.volume}
+        shuffle={settings.shuffle}
+        repeatMode={settings.repeatMode}
+        isFavorite={isCurrentFavorite}
+        subscribeTime={subscribeTime}
+        onTogglePlay={handleTogglePlayPause}
+        onNext={nextTrack}
+        onPrev={prevTrack}
+        onSeek={seekTo}
+        onVolumeChange={setVolume}
+        onToggleShuffle={toggleShuffle}
+        onCycleRepeat={cycleRepeatMode}
+        onToggleFavorite={handleToggleFavorite}
+        rightSidebarOpen={rightSidebarOpen}
+        onToggleRightSidebar={() => setRightSidebarOpen((v) => !v)}
+        onOpenFullPlayer={handleOpenFullPlayer}
+        onOpenFullTab={(tab) => {
+          if (tab === "eq" || tab === "queue") {
+            setRightSidebarOpen(true);
+            setRightSidebarTab(tab);
+          } else {
+            handleOpenFullTab(tab);
+          }
+        }}
+      />
+
+      {/* Mobile Floating Adaptive Mini-Player + 4-Tab Bottom Navigation */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={navigateTab}
+        currentTrack={currentTrack}
+        ambientColor={ambientColor}
+        isPlaying={isPlaying}
+        isLoading={isLoadingTrack}
+        isFavorite={isCurrentFavorite}
+        onTogglePlay={handleTogglePlayPause}
+        onToggleFavorite={handleToggleFavorite}
+        onOpenFullPlayer={handleOpenFullPlayer}
+      />
+
+      {/* Profile Slide-In Side Drawer */}
+      <ProfileSideDrawer
+        open={profileDrawerOpen}
+        initialSection={profileDrawerTab}
+        onClose={() => setProfileDrawerOpen(false)}
+        profile={activeProfile}
+        stats={listeningStats}
+        localCount={localTracks.length}
+        favoriteCount={savedTracks.length}
+        playlistCount={playlists.length}
+        hiddenCount={hiddenTrackIds.size}
+        settings={settings}
+        isUsingIframe={isUsingIframe}
+        onUpdateAvatar={handleUpdateAvatar}
+        onSelectPreset={setEQPreset}
+        onChangeBand={setEQBand}
+        onToggleBassBoost={toggleBassBoost}
+        onPlayTrack={handlePlayTrack}
+        onResetHiddenTracks={handleResetHiddenTracks}
+        onLogout={handleLogoutSwitchProfile}
+      />
+
+      {/* Full-Screen Now Playing Modal (strictly user-triggered via Mini-Player or Fullscreen button) */}
+      <FullScreenPlayerModal
+        open={isNowPlayingOpen}
+        initialTab={fullPlayerInitialTab}
+        onClose={() => setIsNowPlayingOpen(false)}
+        track={currentTrack}
+        queue={queue}
+        queueIndex={queueIndex}
+        ambientColor={ambientColor}
+        isPlaying={isPlaying}
+        isLoading={isLoadingTrack}
+        isUsingIframe={isUsingIframe}
+        duration={duration}
+        settings={settings}
+        sleepRemaining={sleepRemaining}
+        analyserRef={analyserRef}
+        isFavorite={isCurrentFavorite}
+        isOfflineSaved={isCurrentOfflineSaved}
+        isDownloadingOffline={downloadingTrackId === currentTrack?.id}
+        subscribeTime={subscribeTime}
+        onTogglePlay={handleTogglePlayPause}
+        onNext={nextTrack}
+        onPrev={prevTrack}
+        onSeek={seekTo}
+        onToggleShuffle={toggleShuffle}
+        onCycleRepeat={cycleRepeatMode}
+        onToggleVisualizer={toggleVisualizer}
+        onSetSleepTimer={setSleepTimer}
+        onToggleFavorite={handleToggleFavorite}
+        onHideAndSkip={handleHideAndSkip}
+        onSaveOffline={handleSaveOfflineTrack}
+        onSelectPreset={setEQPreset}
+        onChangeBand={setEQBand}
+        onToggleBassBoost={toggleBassBoost}
+        onSelectQueueTrack={handlePlayTrack}
+        onRemoveQueueIndex={removeFromQueue}
+        onClearQueue={handleClearQueue}
+        onNotify={showToast}
+      />
+    </div>
+  );
+}

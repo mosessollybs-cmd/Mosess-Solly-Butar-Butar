@@ -1,0 +1,565 @@
+import React, { memo, useMemo, useState } from "react";
+import { Disc3, Globe, Heart, Library, Play, RotateCcw, Sliders, Sparkles } from "lucide-react";
+import type {
+  ChartTrack,
+  Playlist,
+  RecentPlayEntry,
+  Track,
+  UserProfile,
+} from "../types/music";
+import { MemoTrackRow } from "./MemoTrackRow";
+import { OfflineIndicator } from "./PWAInstallButton";
+import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
+import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
+import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
+
+export function chartItemToTrack(item: ChartTrack): Track {
+  return {
+    id: item.id,
+    title: item.title,
+    artist: item.artist,
+    album: item.album,
+    duration: item.duration || 0,
+    format: "OFFICIAL AUDIO",
+    coverUrl: item.coverUrl || DEFAULT_COVER_IMAGE,
+    sourceType: "youtube",
+    searchQuery: `${item.title} ${item.artist}`,
+    downloadable: true,
+    genre: item.genre,
+    moodCategory: item.moodCategory,
+    addedAt: Date.now(),
+  };
+}
+
+type HomeFilter = "Semua" | "Musik" | "Lagu Offline" | "Hits Populer";
+
+interface HomeViewProps {
+  profile: UserProfile;
+  onOpenProfileDrawer: () => void;
+  onOpenEQ?: () => void;
+  onNavigateTab: (tab: "library" | "search" | "aidj") => void;
+  topHitsOriginal: ChartTrack[];
+  liveGlobalCharts: ChartTrack[];
+  liveIdCharts: ChartTrack[];
+  isLoadingCharts: boolean;
+  localTracks: Track[];
+  savedTracks: Track[];
+  playlists: Playlist[];
+  recentEntries: RecentPlayEntry[];
+  hiddenTrackIds: Set<string>;
+  favoriteTrackIds: Set<string>;
+  offlineTrackIds: Set<string>;
+  currentTrackId?: string;
+  downloadingTrackId: string | null;
+  onPlayTrack: (track: Track, list?: Track[]) => void;
+  onToggleFavorite: (track: Track) => void;
+  onAddToQueue: (track: Track) => void;
+  onSaveOffline: (track: Track) => void;
+  onHideTrack: (trackId: string) => void;
+  onResetHiddenTracks: () => void;
+  onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+}
+
+const HomeViewInner: React.FC<HomeViewProps> = ({
+  profile,
+  onOpenProfileDrawer,
+  onOpenEQ,
+  onNavigateTab,
+  topHitsOriginal,
+  liveGlobalCharts,
+  liveIdCharts,
+  isLoadingCharts,
+  localTracks,
+  savedTracks,
+  playlists,
+  recentEntries,
+  hiddenTrackIds,
+  favoriteTrackIds,
+  offlineTrackIds,
+  currentTrackId,
+  downloadingTrackId,
+  onPlayTrack,
+  onToggleFavorite,
+  onAddToQueue,
+  onSaveOffline,
+  onHideTrack,
+  onResetHiddenTracks,
+  onAddTrackToPlaylist,
+}) => {
+  const [filter, setFilter] = useState<HomeFilter>("Semua");
+  const [activeMoodHint, setActiveMoodHint] = useState<string | null>(null);
+
+  const isCleanOfficial = (title: string, artist: string) =>
+    !/gerxmvp|sped\s*up|slowed|reverb|nightcore|ai\s*cover/i.test(`${title} ${artist}`);
+
+  const curatedTracks = useMemo(
+    () =>
+      topHitsOriginal
+        .filter((c) => !hiddenTrackIds.has(c.id) && isCleanOfficial(c.title, c.artist))
+        .map(chartItemToTrack),
+    [topHitsOriginal, hiddenTrackIds]
+  );
+
+  const liveReleaseTracks = useMemo(() => {
+    // Always lead with verified Official Original Studio Hits first, then append clean chart hits
+    const curatedKeys = new Set(
+      curatedTracks.map((t) => `${t.title.toLowerCase()}__${t.artist.toLowerCase()}`)
+    );
+    const extraCharts = [...liveGlobalCharts, ...liveIdCharts]
+      .filter(
+        (c) =>
+          !hiddenTrackIds.has(c.id) &&
+          isCleanOfficial(c.title, c.artist) &&
+          !curatedKeys.has(`${c.title.toLowerCase()}__${c.artist.toLowerCase()}`)
+      )
+      .map(chartItemToTrack);
+    return [...curatedTracks.slice(0, 8), ...extraCharts.slice(0, 4)];
+  }, [liveGlobalCharts, liveIdCharts, curatedTracks, hiddenTrackIds]);
+
+  const popBaratTracks = useMemo(
+    () => curatedTracks.filter((t) => t.moodCategory === "Pop Barat"),
+    [curatedTracks]
+  );
+  const indoSantaiTracks = useMemo(
+    () => curatedTracks.filter((t) => t.moodCategory === "Indo Santai"),
+    [curatedTracks]
+  );
+  const ngeBeatTracks = useMemo(
+    () => curatedTracks.filter((t) => t.moodCategory === "Nge-Beat / Workout"),
+    [curatedTracks]
+  );
+  const malamTracks = useMemo(
+    () => curatedTracks.filter((t) => t.moodCategory === "R&B & Chill"),
+    [curatedTracks]
+  );
+
+  const shortcuts = useMemo(
+    () => [
+      {
+        id: "liked",
+        title: "Lagu yang Disukai",
+        cover: savedTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        icon: Heart,
+        onClick: () => {
+          if (savedTracks.length > 0) {
+            onPlayTrack(savedTracks[0], savedTracks);
+          } else {
+            onNavigateTab("library");
+          }
+        },
+      },
+      {
+        id: "offline",
+        title: "Musik Offline",
+        cover: localTracks[0]?.coverUrl || moodFocusStudio,
+        icon: Library,
+        onClick: () => {
+          if (localTracks.length > 0) {
+            onPlayTrack(localTracks[0], localTracks);
+          } else {
+            onNavigateTab("library");
+          }
+        },
+      },
+      {
+        id: "barat",
+        title: "Top Hits Barat",
+        cover: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        icon: Globe,
+        onClick: () => {
+          if (popBaratTracks.length > 0) {
+            setActiveMoodHint("Top Hits Barat");
+            onPlayTrack(popBaratTracks[0], popBaratTracks);
+          }
+        },
+      },
+      {
+        id: "indo",
+        title: "Indo Santai",
+        cover: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        icon: Disc3,
+        onClick: () => {
+          if (indoSantaiTracks.length > 0) {
+            setActiveMoodHint("Indo Santai");
+            onPlayTrack(indoSantaiTracks[0], indoSantaiTracks);
+          }
+        },
+      },
+      {
+        id: "beat",
+        title: "Nge-Beat Lari",
+        cover: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
+        icon: Sparkles,
+        onClick: () => {
+          if (ngeBeatTracks.length > 0) {
+            setActiveMoodHint("Nge-Beat Lari");
+            onPlayTrack(ngeBeatTracks[0], ngeBeatTracks);
+          }
+        },
+      },
+      {
+        id: "malam",
+        title: "Lagu Malam",
+        cover: malamTracks[0]?.coverUrl || moodCalmNight,
+        icon: Disc3,
+        onClick: () => {
+          if (malamTracks.length > 0) {
+            setActiveMoodHint("Lagu Malam");
+            onPlayTrack(malamTracks[0], malamTracks);
+          }
+        },
+      },
+    ],
+    [
+      savedTracks,
+      localTracks,
+      popBaratTracks,
+      indoSantaiTracks,
+      ngeBeatTracks,
+      malamTracks,
+      onPlayTrack,
+      onNavigateTab,
+    ]
+  );
+
+  const visibleReleaseList = useMemo(() => {
+    if (filter === "Lagu Offline") return localTracks.slice(0, 10);
+    if (filter === "Hits Populer") return curatedTracks.slice(0, 10);
+    return liveReleaseTracks.slice(0, 8);
+  }, [filter, localTracks, curatedTracks, liveReleaseTracks]);
+
+  const recommendedList = useMemo(() => {
+    if (filter === "Lagu Offline") return localTracks.slice(10, 20);
+    if (activeMoodHint === "Top Hits Barat") return popBaratTracks;
+    if (activeMoodHint === "Indo Santai") return indoSantaiTracks;
+    if (activeMoodHint === "Nge-Beat Lari") return ngeBeatTracks;
+    if (activeMoodHint === "Lagu Malam") return malamTracks;
+    return curatedTracks.slice(0, 10);
+  }, [
+    filter,
+    localTracks,
+    activeMoodHint,
+    popBaratTracks,
+    indoSantaiTracks,
+    ngeBeatTracks,
+    malamTracks,
+    curatedTracks,
+  ]);
+
+  const recentTracksList = useMemo(() => {
+    const history = recentEntries.map((r) => r.track).filter((t) => !hiddenTrackIds.has(t.id));
+    if (history.length > 0) return history.slice(0, 8);
+    return curatedTracks.slice(10, 16);
+  }, [recentEntries, hiddenTrackIds, curatedTracks]);
+
+  const FILTERS: HomeFilter[] = ["Semua", "Musik", "Lagu Offline", "Hits Populer"];
+
+  const heroShowcaseTracks = useMemo(
+    () => (curatedTracks.length > 0 ? curatedTracks : liveReleaseTracks).slice(0, 3),
+    [curatedTracks, liveReleaseTracks]
+  );
+
+  return (
+    <div className="space-y-5 pb-6">
+      {/* Top Filter Bar: Avatar + Filter Chips + Mobile 1-Tap EQ (First Fold on Mobile!) */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenProfileDrawer}
+          aria-label="Buka panel profil"
+          className="lg:hidden h-9 w-9 overflow-hidden rounded-full border border-white/15 shrink-0 hover:scale-105 transition-transform"
+        >
+          <img
+            src={profile.avatarUrl}
+            alt={profile.username}
+            className="h-full w-full object-cover"
+          />
+        </button>
+
+        <div className="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto">
+          {FILTERS.map((f) => {
+            const active = filter === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => {
+                  setFilter(f);
+                  setActiveMoodHint(null);
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? "bg-[#1DB954] text-[#121212]"
+                    : "bg-[#242424] text-white hover:bg-[#303030]"
+                }`}
+              >
+                {f}
+              </button>
+            );
+          })}
+        </div>
+
+        {onOpenEQ && (
+          <button
+            type="button"
+            onClick={onOpenEQ}
+            aria-label="Buka 5-Band Equalizer"
+            title="5-Band Equalizer"
+            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-full bg-[#242424] text-[#1ED760] hover:bg-[#303030] shrink-0"
+          >
+            <Sliders className="h-4 w-4" />
+          </button>
+        )}
+
+        <OfflineIndicator />
+      </div>
+
+      {/* Spotify Desktop/Tablet Featured Showcase Hero Banner (Hidden on narrow mobile so Shortcuts stay top-fold) */}
+      {heroShowcaseTracks.length > 0 && (
+        <section
+          aria-label="Sorotan Resmi"
+          className="hidden sm:block relative overflow-hidden rounded-xl bg-gradient-to-r from-[#2D0F16] via-[#1C1216] to-[#121212] p-4 md:p-5 border border-white/[0.06]"
+        >
+          <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+            {/* 3-Panel Studio Art Collage */}
+            <div className="relative flex h-28 md:h-36 w-full md:w-[280px] xl:w-[310px] shrink-0 overflow-hidden rounded-lg bg-[#181818] shadow-xl">
+              {heroShowcaseTracks.map((item, idx) => (
+                <img
+                  key={`hero_art_${item.id}_${idx}`}
+                  src={item.coverUrl || DEFAULT_COVER_IMAGE}
+                  alt={item.title}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                  }}
+                  className="h-full w-1/3 object-cover border-r border-black/30 last:border-r-0"
+                />
+              ))}
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-2.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-white">
+                  Hits Original Pilihan
+                </p>
+              </div>
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex items-center gap-2 text-xs text-neutral-300">
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.username}
+                  className="h-5 w-5 rounded-full object-cover"
+                />
+                <span className="font-bold text-white">AURA SOUND Studio</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-neutral-400">Global &amp; Indonesia</span>
+              </div>
+
+              <h1 className="text-2xl xl:text-3xl font-black tracking-tight text-white">
+                Top Hits Original
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-300 line-clamp-2">
+                {heroShowcaseTracks.map((t) => `${t.artist} - ${t.title}`).join(" · ")}
+              </p>
+
+              <div className="pt-1 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onPlayTrack(curatedTracks[0] || liveReleaseTracks[0], curatedTracks)}
+                  className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-extrabold text-[#121212] hover:bg-[#1ED760] transition-colors"
+                >
+                  Dengarkan sekarang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab("library")}
+                  className="rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-white hover:bg-[#303030] transition-colors"
+                >
+                  Koleksi Kamu
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Quick Shortcut Grid (2-col Mobile, 3-4-col Tablet/Desktop) */}
+      <section aria-label="Pintasan Cepat">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
+          {shortcuts.map((sc) => (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={sc.onClick}
+              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-md bg-[#232323] pr-2.5 text-left transition-colors hover:bg-[#2E2E2E]"
+            >
+              <img
+                src={sc.cover}
+                alt={sc.title}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                }}
+                className="h-12 w-12 object-cover shrink-0 bg-[#282828]"
+              />
+              <span className="line-clamp-2 text-xs font-bold leading-tight text-white">
+                {sc.title}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Section 1: Rilis Terbaru & Populer */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-extrabold tracking-tight text-white">
+            {filter === "Lagu Offline" ? "Musik Offline di Perangkat" : "Rilis Terbaru & Populer"}
+          </h2>
+          <div className="flex items-center gap-2 shrink-0">
+            {visibleReleaseList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onPlayTrack(visibleReleaseList[0], visibleReleaseList)}
+                className="sm:hidden inline-flex items-center gap-1 rounded-full bg-[#1DB954] px-3 py-1 text-[11px] font-bold text-[#121212]"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>Putar</span>
+              </button>
+            )}
+            {hiddenTrackIds.size > 0 && (
+              <button
+                type="button"
+                onClick={onResetHiddenTracks}
+                className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1 text-[11px] font-semibold text-neutral-300 hover:text-white"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Pulihkan ({hiddenTrackIds.size})</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isLoadingCharts && visibleReleaseList.length === 0 ? (
+          <div className="space-y-2">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-14 rounded-lg bg-[#181818]" />
+            ))}
+          </div>
+        ) : visibleReleaseList.length === 0 ? (
+          <div className="rounded-xl bg-[#181818] p-5 text-center">
+            <p className="text-sm font-semibold text-neutral-200">
+              {filter === "Lagu Offline"
+                ? "Belum ada file audio lokal di perangkat"
+                : "Daftar lagu belum tersedia"}
+            </p>
+            <p className="mt-1 text-xs text-neutral-400">
+              {filter === "Lagu Offline"
+                ? "Buka tab Koleksi Kamu atau Cari untuk menambahkan file .mp3, .m4a, atau .flac."
+                : "Periksa koneksi internet atau coba pilih tab Lagu Offline."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {visibleReleaseList.map((track, idx) => (
+              <MemoTrackRow
+                key={`rel_${track.id}`}
+                track={track}
+                rank={idx + 1}
+                isActive={track.id === currentTrackId}
+                isFavorite={favoriteTrackIds.has(track.id)}
+                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                isDownloading={downloadingTrackId === track.id}
+                allowHide={track.sourceType !== "local"}
+                canDeleteLocal={track.sourceType === "local"}
+                playlists={playlists}
+                onPlay={(t) => onPlayTrack(t, visibleReleaseList)}
+                onToggleFavorite={onToggleFavorite}
+                onAddToQueue={onAddToQueue}
+                onSaveOffline={onSaveOffline}
+                onHideTrack={onHideTrack}
+                onAddTrackToPlaylist={onAddTrackToPlaylist}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Section 2: Direkomendasikan Untukmu */}
+      {recommendedList.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold tracking-tight text-white">
+              {activeMoodHint
+                ? `Direkomendasikan · ${activeMoodHint}`
+                : "Direkomendasikan Untukmu"}
+            </h2>
+            {activeMoodHint && (
+              <button
+                type="button"
+                onClick={() => setActiveMoodHint(null)}
+                className="text-xs font-semibold text-[#1ED760] hover:underline"
+              >
+                Lihat Semua
+              </button>
+            )}
+          </div>
+          <div className="space-y-0.5">
+            {recommendedList.map((track) => (
+              <MemoTrackRow
+                key={`rec_${track.id}`}
+                track={track}
+                isActive={track.id === currentTrackId}
+                isFavorite={favoriteTrackIds.has(track.id)}
+                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                isDownloading={downloadingTrackId === track.id}
+                allowHide={track.sourceType !== "local"}
+                playlists={playlists}
+                onPlay={(t) => onPlayTrack(t, recommendedList)}
+                onToggleFavorite={onToggleFavorite}
+                onAddToQueue={onAddToQueue}
+                onSaveOffline={onSaveOffline}
+                onHideTrack={onHideTrack}
+                onAddTrackToPlaylist={onAddTrackToPlaylist}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Section 3: Sering Kamu Putar Baru-Baru Ini */}
+      {recentTracksList.length > 0 && (
+        <section className="space-y-2.5">
+          <h2 className="text-lg font-extrabold tracking-tight text-white">
+            {recentEntries.length > 0
+              ? "Sering Kamu Putar Baru-Baru Ini"
+              : "Hits Pilihan Hari Ini"}
+          </h2>
+          <div className="space-y-0.5">
+            {recentTracksList.map((track) => (
+              <MemoTrackRow
+                key={`hist_${track.id}`}
+                track={track}
+                isActive={track.id === currentTrackId}
+                isFavorite={favoriteTrackIds.has(track.id)}
+                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                isDownloading={downloadingTrackId === track.id}
+                allowHide={track.sourceType !== "local"}
+                playlists={playlists}
+                onPlay={(t) => onPlayTrack(t, recentTracksList)}
+                onToggleFavorite={onToggleFavorite}
+                onAddToQueue={onAddToQueue}
+                onSaveOffline={onSaveOffline}
+                onHideTrack={onHideTrack}
+                onAddTrackToPlaylist={onAddTrackToPlaylist}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};
+
+export const HomeView = memo(HomeViewInner);

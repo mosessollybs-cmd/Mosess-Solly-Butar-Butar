@@ -1,0 +1,512 @@
+import React, { memo, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  FolderPlus,
+  Link2,
+  Loader2,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import type {
+  ChartTrack,
+  OnlineGenreCategory,
+  Playlist,
+  Track,
+} from "../types/music";
+import { MemoTrackRow } from "./MemoTrackRow";
+import { chartItemToTrack } from "./HomeView";
+import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
+import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
+import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
+
+interface GenreTile {
+  id: string;
+  label: string;
+  category: OnlineGenreCategory | "Semua";
+  bgColor: string;
+  fallbackArt: string;
+}
+
+const GENRE_TILES: GenreTile[] = [
+  {
+    id: "pop-barat",
+    label: "Pop Barat",
+    category: "Pop Barat",
+    bgColor: "#DC148C", // Magenta
+    fallbackArt: DEFAULT_COVER_IMAGE,
+  },
+  {
+    id: "indo-santai",
+    label: "Indo Santai",
+    category: "Indo Santai",
+    bgColor: "#006450", // Emerald
+    fallbackArt: moodCalmNight,
+  },
+  {
+    id: "rnb-chill",
+    label: "R&B & Chill",
+    category: "R&B & Chill",
+    bgColor: "#1E3264", // Royal Blue
+    fallbackArt: moodFocusStudio,
+  },
+  {
+    id: "hiphop",
+    label: "Hip-Hop",
+    category: "Hip-Hop",
+    bgColor: "#8D67AB", // Violet
+    fallbackArt: DEFAULT_COVER_IMAGE,
+  },
+  {
+    id: "workout",
+    label: "Nge-Beat / Lari",
+    category: "Nge-Beat / Workout",
+    bgColor: "#0D7377", // Teal
+    fallbackArt: moodBeatPulse,
+  },
+  {
+    id: "all-hits",
+    label: "Top Hits Global",
+    category: "Semua",
+    bgColor: "#475569", // Warm Slate
+    fallbackArt: DEFAULT_COVER_IMAGE,
+  },
+];
+
+interface SearchViewProps {
+  topHitsOriginal: ChartTrack[];
+  localTracks: Track[];
+  playlists: Playlist[];
+  hiddenTrackIds: Set<string>;
+  favoriteTrackIds: Set<string>;
+  offlineTrackIds: Set<string>;
+  currentTrackId?: string;
+  downloadingTrackId: string | null;
+  searchQuery: string;
+  searchResults: Track[];
+  isSearchingOnline: boolean;
+  onSearchQueryChange: (q: string) => void;
+  onSubmitSearch: (q: string) => void;
+  onClearSearch: () => void;
+  onPlayUrl: (url: string) => Promise<void>;
+  onImportFiles: (files: FileList | File[]) => void;
+  onPlayTrack: (track: Track, list?: Track[]) => void;
+  onToggleFavorite: (track: Track) => void;
+  onAddToQueue: (track: Track) => void;
+  onSaveOffline: (track: Track) => void;
+  onHideTrack: (trackId: string) => void;
+  onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+}
+
+const SearchViewInner: React.FC<SearchViewProps> = ({
+  topHitsOriginal,
+  localTracks,
+  playlists,
+  hiddenTrackIds,
+  favoriteTrackIds,
+  offlineTrackIds,
+  currentTrackId,
+  downloadingTrackId,
+  searchQuery,
+  searchResults,
+  isSearchingOnline,
+  onSearchQueryChange,
+  onSubmitSearch,
+  onClearSearch,
+  onPlayUrl,
+  onImportFiles,
+  onPlayTrack,
+  onToggleFavorite,
+  onAddToQueue,
+  onSaveOffline,
+  onHideTrack,
+  onAddTrackToPlaylist,
+}) => {
+  const [selectedGenre, setSelectedGenre] = useState<GenreTile | null>(null);
+  const [showUploadMenu, setShowUploadMenu] = useState(false);
+  const [showUrlForm, setShowUrlForm] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  const curatedTracks = useMemo(
+    () =>
+      topHitsOriginal
+        .filter((c) => !hiddenTrackIds.has(c.id))
+        .map(chartItemToTrack),
+    [topHitsOriginal, hiddenTrackIds]
+  );
+
+  const genreTracks = useMemo(() => {
+    if (!selectedGenre) return [];
+    if (selectedGenre.category === "Semua") return curatedTracks;
+    return curatedTracks.filter((t) => t.moodCategory === selectedGenre.category);
+  }, [selectedGenre, curatedTracks]);
+
+  const matchingLocalTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return localTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q)
+    );
+  }, [localTracks, searchQuery]);
+
+  const matchingCuratedTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return curatedTracks.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.album.toLowerCase().includes(q)
+    );
+  }, [curatedTracks, searchQuery]);
+
+  const visibleSearchResults = useMemo(() => {
+    const live = searchResults.filter((t) => !hiddenTrackIds.has(t.id));
+    if (live.length > 0) return live;
+    return matchingCuratedTracks;
+  }, [searchResults, hiddenTrackIds, matchingCuratedTracks]);
+
+  const handleFolderPick = async () => {
+    const win = window as unknown as {
+      showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+    };
+    if (win.showDirectoryPicker) {
+      try {
+        const dirHandle = await win.showDirectoryPicker();
+        const collected: File[] = [];
+        const walk = async (dir: FileSystemDirectoryHandle) => {
+          const entries = (dir as unknown as {
+            values: () => AsyncIterable<FileSystemFileHandle | FileSystemDirectoryHandle>;
+          }).values();
+          for await (const entry of entries) {
+            if (entry.kind === "file") collected.push(await entry.getFile());
+            else if (entry.kind === "directory") await walk(entry);
+          }
+        };
+        await walk(dirHandle);
+        if (collected.length > 0) onImportFiles(collected);
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+    folderInputRef.current?.click();
+  };
+
+  return (
+    <div className="space-y-5 pb-6">
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".mp3,.m4a,.flac,.wav,.ogg,.aac,.opus,audio/*"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) onImportFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) onImportFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Top Row: Large "Cari" + Upload File/Folder Offline button */}
+      <div className="relative flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold tracking-tight text-white">Cari</h1>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowUrlForm((v) => !v)}
+            title="Putar Link URL"
+            aria-label="Putar Link URL"
+            className={`flex h-10 w-10 items-center justify-center rounded-full transition ${
+              showUrlForm
+                ? "bg-[#1DB954] text-[#121212]"
+                : "bg-[#242424] text-neutral-200 hover:bg-[#303030]"
+            }`}
+          >
+            <Link2 className="h-4.5 w-4.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowUploadMenu((v) => !v)}
+            title="Upload File / Folder Offline"
+            aria-label="Upload File atau Folder Offline"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#242424] text-white hover:bg-[#303030] transition"
+          >
+            <Upload className="h-4.5 w-4.5 text-[#1ED760]" />
+          </button>
+        </div>
+
+        {showUploadMenu && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setShowUploadMenu(false)} />
+            <div className="absolute right-0 top-12 z-40 w-56 rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUploadMenu(false);
+                  fileInputRef.current?.click();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <Upload className="h-4 w-4 text-[#1DB954]" />
+                <span>Pilih File Audio (.mp3/.flac)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUploadMenu(false);
+                  void handleFolderPick();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+              >
+                <FolderPlus className="h-4 w-4 text-[#1DB954]" />
+                <span>Impor Satu Folder Musik</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* High-Contrast White Search Input */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSelectedGenre(null);
+          onSubmitSearch(searchQuery);
+        }}
+        className="flex items-center gap-2 rounded-lg bg-white px-3.5 py-2.5 text-[#121212] shadow-sm"
+      >
+        <Search className="h-5 w-5 text-neutral-700 shrink-0" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => onSearchQueryChange(e.target.value)}
+          placeholder="Apa yang ingin kamu dengarkan?"
+          className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#121212] placeholder:font-medium placeholder:text-neutral-600 focus:outline-none"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={onClearSearch}
+            aria-label="Hapus pencarian"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-600 hover:bg-black/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+        <button
+          type="submit"
+          className="rounded-full bg-[#121212] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-neutral-800 shrink-0"
+        >
+          Cari
+        </button>
+      </form>
+
+      {showUrlForm && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!urlInput.trim()) return;
+            setUrlError(null);
+            try {
+              await onPlayUrl(urlInput.trim());
+              setUrlInput("");
+              setShowUrlForm(false);
+            } catch (err) {
+              setUrlError(err instanceof Error ? err.message : "URL tidak valid");
+            }
+          }}
+          className="rounded-xl bg-[#181818] p-3 space-y-2"
+        >
+          <div className="flex gap-2">
+            <input
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Tempel link YouTube atau URL audio (.mp3)..."
+              className="min-w-0 flex-1 rounded-lg bg-[#121212] px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#1DB954]"
+            />
+            <button
+              type="submit"
+              className="rounded-full bg-[#1DB954] px-4 py-2 text-xs font-bold text-[#121212]"
+            >
+              Putar
+            </button>
+          </div>
+          {urlError && <p className="text-xs text-amber-300">{urlError}</p>}
+        </form>
+      )}
+
+      {/* Search Results / Genre Drilldown / Browse Grid */}
+      {isSearchingOnline && visibleSearchResults.length === 0 && matchingLocalTracks.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 rounded-xl bg-[#181818] py-10 text-xs font-medium text-neutral-300">
+          <Loader2 className="h-5 w-5 animate-spin text-[#1DB954]" />
+          <span>Mencari lagu original resmi (Official Audio / Topic)...</span>
+        </div>
+      ) : visibleSearchResults.length > 0 || matchingLocalTracks.length > 0 ? (
+        <div className="space-y-5">
+          {matchingLocalTracks.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="text-sm font-bold text-[#1ED760]">
+                Di Pustaka Offline Kamu ({matchingLocalTracks.length})
+              </h2>
+              {matchingLocalTracks.map((track) => (
+                <MemoTrackRow
+                  key={`sr_loc_${track.id}`}
+                  track={track}
+                  isActive={track.id === currentTrackId}
+                  isFavorite={favoriteTrackIds.has(track.id)}
+                  isOfflineSaved
+                  isDownloading={false}
+                  canDeleteLocal
+                  playlists={playlists}
+                  onPlay={(t) => onPlayTrack(t, matchingLocalTracks)}
+                  onToggleFavorite={onToggleFavorite}
+                  onAddToQueue={onAddToQueue}
+                  onAddTrackToPlaylist={onAddTrackToPlaylist}
+                />
+              ))}
+            </section>
+          )}
+
+          {visibleSearchResults.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white">
+                  Hasil Pencarian Resmi ({visibleSearchResults.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={onClearSearch}
+                  className="text-xs font-semibold text-neutral-400 hover:text-white"
+                >
+                  Tutup
+                </button>
+              </div>
+              {visibleSearchResults.map((track) => (
+                <MemoTrackRow
+                  key={`sr_on_${track.id}`}
+                  track={track}
+                  isActive={track.id === currentTrackId}
+                  isFavorite={favoriteTrackIds.has(track.id)}
+                  isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                  isDownloading={downloadingTrackId === track.id}
+                  allowHide
+                  playlists={playlists}
+                  onPlay={(t) => onPlayTrack(t, visibleSearchResults)}
+                  onToggleFavorite={onToggleFavorite}
+                  onAddToQueue={onAddToQueue}
+                  onSaveOffline={onSaveOffline}
+                  onHideTrack={onHideTrack}
+                  onAddTrackToPlaylist={onAddTrackToPlaylist}
+                />
+              ))}
+            </section>
+          )}
+        </div>
+      ) : selectedGenre ? (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setSelectedGenre(null)}
+              className="inline-flex items-center gap-2 text-sm font-bold text-white hover:text-[#1ED760]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>{selectedGenre.label}</span>
+            </button>
+            {genreTracks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onPlayTrack(genreTracks[0], genreTracks)}
+                className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760]"
+              >
+                Putar Semua
+              </button>
+            )}
+          </div>
+          <div className="space-y-0.5">
+            {genreTracks.map((track, idx) => (
+              <MemoTrackRow
+                key={`g_${track.id}`}
+                track={track}
+                rank={idx + 1}
+                isActive={track.id === currentTrackId}
+                isFavorite={favoriteTrackIds.has(track.id)}
+                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                isDownloading={downloadingTrackId === track.id}
+                allowHide
+                playlists={playlists}
+                onPlay={(t) => onPlayTrack(t, genreTracks)}
+                onToggleFavorite={onToggleFavorite}
+                onAddToQueue={onAddToQueue}
+                onSaveOffline={onSaveOffline}
+                onHideTrack={onHideTrack}
+                onAddTrackToPlaylist={onAddTrackToPlaylist}
+              />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-3">
+          <h2 className="text-base font-extrabold text-white">
+            Jelajahi Genre &amp; Suasana
+          </h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {GENRE_TILES.map((tile) => {
+              const matchingArt =
+                curatedTracks.find(
+                  (t) => tile.category === "Semua" || t.moodCategory === tile.category
+                )?.coverUrl || tile.fallbackArt;
+              return (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => setSelectedGenre(tile)}
+                  style={{ backgroundColor: tile.bgColor }}
+                  className="relative h-24 sm:h-28 overflow-hidden rounded-xl p-3.5 text-left transition-transform active:scale-[0.98]"
+                >
+                  <span className="relative z-10 block max-w-[70%] text-sm sm:text-base font-extrabold leading-tight text-white">
+                    {tile.label}
+                  </span>
+                  <img
+                    src={matchingArt}
+                    alt={tile.label}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = tile.fallbackArt;
+                    }}
+                    className="pointer-events-none absolute -bottom-2 -right-3 h-16 w-16 sm:h-20 sm:w-20 rotate-[25deg] rounded-md object-cover shadow-xl"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};
+
+export const SearchView = memo(SearchViewInner);

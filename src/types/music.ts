@@ -1,0 +1,131 @@
+export type TrackSourceType = "local" | "youtube" | "stream";
+
+export type OnlineGenreCategory =
+  | "R&B & Chill"
+  | "Pop Barat"
+  | "Hip-Hop"
+  | "Indo Santai"
+  | "Nge-Beat / Workout";
+
+export type OnlineGenreFilter = "Semua Hits" | OnlineGenreCategory;
+
+export interface Track {
+  id: string;
+  externalId?: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number; // seconds
+  format: string;
+  bitrate?: number; // kbps
+  sampleRate?: number; // Hz
+  bpm?: number;
+  energy?: number; // 0..1
+  brightness?: number; // 0..1
+  dominantColor?: string; // hex e.g. #163832
+  coverUrl: string;
+  streamUrl?: string;
+  youtubeId?: string;
+  searchQuery?: string;
+  sourceType: TrackSourceType;
+  downloadable?: boolean;
+  lyrics?: string;
+  addedAt: number;
+  genre?: string;
+  moodCategory?: OnlineGenreCategory;
+}
+
+export interface StoredLocalTrackRecord extends Track {
+  fileBlob?: Blob;
+  fileName?: string;
+  fileSize?: number;
+}
+
+export interface Playlist {
+  id: string;
+  profileId?: string;
+  name: string;
+  description?: string;
+  trackIds: string[];
+  createdAt: number;
+}
+
+export interface SavedOnlineRecord extends Track {
+  profileId?: string;
+}
+
+export type EQPresetName = "Flat" | "Bass Boost" | "Vocal Clear" | "Night Calm" | "Custom";
+
+export type EQBands = [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-12 to +12 dB)
+
+export type RepeatMode = "off" | "all" | "one";
+
+export interface AudioSettings {
+  volume: number; // 0..1
+  shuffle: boolean;
+  repeatMode: RepeatMode;
+  eqPreset: EQPresetName;
+  eqBands: EQBands;
+  bassBoost: boolean;
+  visualizerEnabled: boolean;
+}
+
+export interface ChartTrack {
+  id: string;
+  rank: number;
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  coverUrl: string;
+  country: "us" | "id";
+  regionTag?: "Global" | "Indonesia";
+  moodCategory?: OnlineGenreCategory;
+  duration?: number;
+}
+
+export interface AIOnlineRecommendation {
+  title: string;
+  artist: string;
+  searchQuery: string;
+  vibe: string;
+  bpmEstimate: number;
+}
+
+export interface AIDJMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  mode?: "gemini" | "offline-analyzer";
+  moodLabel?: string;
+  eqSuggestion?: EQPresetName;
+  matchedTracks?: Track[];
+  onlineRecommendations?: AIOnlineRecommendation[];
+  timestamp: number;
+}
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  avatarUrl: string;
+  pinHash?: string;
+  createdAt: number;
+}
+
+export interface AuthSession {
+  profileId: string;
+  sessionToken: string;
+  loggedInAt: number;
+}
+
+export interface RecentPlayEntry {
+  track: Track;
+  playedAt: number;
+  playCount: number;
+}
+
+export interface ProfileListeningStats {
+  totalPlays: number;
+  recentTracks: RecentPlayEntry[];
+}
+

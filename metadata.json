@@ -1,0 +1,6 @@
+{
+  "name": "AURA SOUND",
+  "description": "Hybrid Offline & Online Hi-Fi Music Player with AI Mood DJ, Web Audio Equalizer, and iOS 26 Liquid Glass Navigation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
