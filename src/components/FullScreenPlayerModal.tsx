@@ -226,7 +226,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
           className="fixed inset-0 z-40"
           onClick={() => setOptionsMenuOpen(false)}
         />
-        <div className="spitifi-fade-in fixed right-4 sm:right-6 top-16 lg:static lg:absolute lg:right-0 lg:top-12 z-50 w-64 rounded-2xl border border-white/15 bg-[#1b221f]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+        <div className="spitifi-fade-in fixed right-4 sm:right-6 top-16 lg:static lg:absolute lg:right-0 lg:top-12 z-50 w-64 rounded-2xl border border-white/15 bg-[#1C1C1E]/95 p-1.5 shadow-2xl backdrop-blur-xl">
           {optionsSubmenu === "sleep" ? (
             <div className="space-y-0.5">
               <button
@@ -261,11 +261,11 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onNotify("Musik akan berhenti setelah lagu ini selesai.");
                 }}
                 className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs hover:bg-white/10 ${
-                  sleepAtTrackEnd ? "font-bold text-[#1ED760]" : "font-medium text-neutral-100"
+                  sleepAtTrackEnd ? "font-bold text-[#FA243C]" : "font-medium text-neutral-100"
                 }`}
               >
                 <span>Akhir Lagu</span>
-                {sleepAtTrackEnd && <Check className="h-3.5 w-3.5 text-[#1ED760]" />}
+                {sleepAtTrackEnd && <Check className="h-3.5 w-3.5 text-[#FA243C]" />}
               </button>
               {hasActiveSleep && (
                 <button
@@ -276,7 +276,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     setOptionsMenuOpen(false);
                     onNotify("Sleep timer dimatikan.");
                   }}
-                  className="mt-1 w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                  className="mt-1 w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#FF453A] hover:bg-[#FA243C]/15"
                 >
                   Matikan Timer
                 </button>
@@ -314,7 +314,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                       >
                         <span className="truncate">{pl.name}</span>
                         {alreadyIn && (
-                          <Check className="h-3.5 w-3.5 text-[#1ED760] shrink-0" />
+                          <Check className="h-3.5 w-3.5 text-[#FA243C] shrink-0" />
                         )}
                       </button>
                     );
@@ -330,7 +330,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
                 <span className="flex items-center gap-2.5">
-                  <Moon className="h-4 w-4 text-[#1ED760]" />
+                  <Moon className="h-4 w-4 text-[#FA243C]" />
                   <span>Sleep Timer</span>
                 </span>
                 <span className="flex items-center gap-1 text-[11px] text-neutral-400">
@@ -350,7 +350,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
                 >
                   <span className="flex items-center gap-2.5">
-                    <ListMusic className="h-4 w-4 text-[#1ED760]" />
+                    <ListMusic className="h-4 w-4 text-[#FA243C]" />
                     <span>Tambah ke Playlist</span>
                   </span>
                   <ChevronRight className="h-3.5 w-3.5 text-neutral-400" />
@@ -371,12 +371,12 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
                 <span className="flex items-center gap-2.5">
-                  <Sparkles className="h-4 w-4 text-[#1ED760]" />
+                  <Sparkles className="h-4 w-4 text-[#FA243C]" />
                   <span>Campur-Campur</span>
                 </span>
                 <span
                   className={`text-[10px] font-bold ${
-                    campurMode ? "text-[#1ED760]" : "text-neutral-400"
+                    campurMode ? "text-[#FA243C]" : "text-neutral-400"
                   }`}
                 >
                   {campurMode ? "ON" : "OFF"}
@@ -392,7 +392,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 }}
                 className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
-                <Sliders className="h-4 w-4 text-[#1ED760]" />
+                <Sliders className="h-4 w-4 text-[#FA243C]" />
                 <span>5-Band Equalizer</span>
               </button>
 
@@ -407,9 +407,9 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10 disabled:opacity-60"
                 >
                   {isDownloadingOffline ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-[#1DB954]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-[#FA243C]" />
                   ) : isOfflineSaved ? (
-                    <Check className="h-4 w-4 text-[#1ED760]" />
+                    <Check className="h-4 w-4 text-[#FA243C]" />
                   ) : (
                     <ArrowDownToLine className="h-4 w-4 text-neutral-300" />
                   )}
@@ -436,7 +436,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     onHideAndSkip(track.id);
                     setOptionsMenuOpen(false);
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#FF453A] hover:bg-[#FA243C]/15"
                 >
                   <X className="h-4 w-4" />
                   <span>Tidak Tertarik &amp; Lewati</span>
@@ -454,7 +454,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Sedang Diputar"
-      className="spitifi-fade-in fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0b100e] text-white"
+      className="spitifi-fade-in fixed inset-0 z-50 flex flex-col overflow-hidden bg-black text-white"
     >
       {/* Dynamic Ambient Blurred Cover Backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -467,8 +467,8 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
         <div
           style={{
             background: `linear-gradient(160deg, ${
-              ambientColor || "#1E3A2F"
-            }bf 0%, rgba(12, 17, 15, 0.88) 54%, rgba(8, 10, 9, 0.97) 100%)`,
+              ambientColor || "#3A121C"
+            }bf 0%, rgba(12, 12, 14, 0.88) 54%, rgba(0, 0, 0, 0.97) 100%)`,
           }}
           className="absolute inset-0 backdrop-blur-2xl"
         />
@@ -477,10 +477,16 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
       {/* ===================================================================== */}
       {/* MOBILE / PORTRAIT APPLE MUSIC VIEW (< lg)                             */}
       {/* ===================================================================== */}
-      <div className="relative z-10 flex h-full w-full flex-col overflow-y-auto overflow-x-hidden lg:hidden">
-        {mobileMode === "cover" ? (
-          /* ---------------- MOBILE MODE 1: CENTERED 1:1 COVER VIEW ---------------- */
-          <div className="spitifi-view-enter flex min-h-full flex-col justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="relative z-10 h-full w-full overflow-hidden lg:hidden">
+        {/* ---------------- MOBILE MODE 1: CENTERED 1:1 COVER VIEW ---------------- */}
+        <div
+          aria-hidden={mobileMode !== "cover"}
+          className={`spitifi-stage-layer absolute inset-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] ${
+            mobileMode === "cover"
+              ? "opacity-100 scale-100 translate-y-0 pointer-events-auto z-20"
+              : "opacity-0 scale-[0.94] -translate-y-4 pointer-events-none z-10"
+          }`}
+        >
             {/* Top Navigation Header */}
             <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
               <button
@@ -508,7 +514,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   maskImage:
                     "linear-gradient(to bottom, black 74%, rgba(0,0,0,0.88) 90%, transparent 100%)",
                 }}
-                className="relative mx-auto aspect-square w-[min(86vw,38vh)] max-w-[340px] overflow-hidden rounded-2xl bg-[#141816] shadow-[0_22px_50px_rgba(0,0,0,0.55)] ring-1 ring-white/10"
+                className="relative mx-auto aspect-square w-[min(86vw,38vh)] max-w-[340px] overflow-hidden rounded-2xl bg-[#1C1C1E] shadow-[0_22px_50px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
               >
                 <img
                   src={cover}
@@ -521,7 +527,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 />
                 {isLoading && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                    <Loader2 className="h-8 w-8 animate-spin text-[#1DB954]" />
+                    <Loader2 className="h-8 w-8 animate-spin text-[#FA243C]" />
                   </div>
                 )}
               </div>
@@ -550,7 +556,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     >
                       <Star
                         className={`h-5 w-5 transition-colors ${
-                          isFavorite ? "fill-[#1ED760] text-[#1ED760]" : "text-white/85"
+                          isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-white/85"
                         }`}
                       />
                     </button>
@@ -594,7 +600,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onClick={onToggleShuffle}
                   aria-label="Acak antrean"
                   className={`flex h-11 w-11 items-center justify-center rounded-full spitifi-smooth-transition ${
-                    settings.shuffle ? "text-[#1ED760]" : "text-white/65 hover:text-white"
+                    settings.shuffle ? "text-[#FA243C]" : "text-white/65 hover:text-white"
                   }`}
                 >
                   <Shuffle className="h-5 w-5" />
@@ -613,7 +619,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   type="button"
                   onClick={onTogglePlay}
                   aria-label={isPlaying ? "Jeda" : "Putar"}
-                  className="flex h-15 w-15 items-center justify-center rounded-full bg-white text-[#121212] shadow-2xl active:scale-95 spitifi-smooth-transition"
+                  className="flex h-15 w-15 items-center justify-center rounded-full bg-white text-black shadow-2xl active:scale-95 spitifi-smooth-transition"
                 >
                   {isPlaying ? (
                     <Pause className="h-7 w-7 fill-current" />
@@ -637,7 +643,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   aria-label={`Mode ulang: ${settings.repeatMode}`}
                   className={`flex h-11 w-11 items-center justify-center rounded-full spitifi-smooth-transition ${
                     settings.repeatMode !== "off"
-                      ? "text-[#1ED760]"
+                      ? "text-[#FA243C]"
                       : "text-white/65 hover:text-white"
                   }`}
                 >
@@ -682,7 +688,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onClick={() => setMobileMode("lyrics")}
                   className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/[0.08] text-xs font-bold text-white hover:bg-white/15 active:scale-[0.98] spitifi-smooth-transition"
                 >
-                  <FileText className="h-4 w-4 text-[#1ED760]" />
+                  <FileText className="h-4 w-4 text-[#FA243C]" />
                   <span>Lirik</span>
                 </button>
 
@@ -691,15 +697,22 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onClick={() => setMobileMode("queue")}
                   className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-white/[0.08] text-xs font-bold text-white hover:bg-white/15 active:scale-[0.98] spitifi-smooth-transition"
                 >
-                  <ListOrdered className="h-4 w-4 text-[#1ED760]" />
+                  <ListOrdered className="h-4 w-4 text-[#FA243C]" />
                   <span>Antrean ({queue.length})</span>
                 </button>
               </div>
             </div>
-          </div>
-        ) : (
-          /* -------- MOBILE MODE 2: COMPACT HEADER + FULL LYRICS / QUEUE / EQ -------- */
-          <div className="spitifi-view-enter flex h-full flex-col px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        </div>
+
+        {/* -------- MOBILE MODE 2: COMPACT HEADER + FULL LYRICS / QUEUE / EQ -------- */}
+        <div
+          aria-hidden={mobileMode === "cover"}
+          className={`spitifi-stage-layer absolute inset-0 flex flex-col px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] ${
+            mobileMode !== "cover"
+              ? "opacity-100 scale-100 translate-y-0 pointer-events-auto z-20"
+              : "opacity-0 scale-[1.03] translate-y-5 pointer-events-none z-10"
+          }`}
+        >
             {/* Compact Mobile Header: Small Rounded Thumbnail + Title & Artist + Star (★) & Menu (•••) */}
             <div className="relative flex shrink-0 items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
               <button
@@ -746,7 +759,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   >
                     <Star
                       className={`h-5 w-5 transition-colors ${
-                        isFavorite ? "fill-[#1ED760] text-[#1ED760]" : "text-white/85"
+                        isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-white/85"
                       }`}
                     />
                   </button>
@@ -767,7 +780,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
             {/* Full-Height Animated Lyrics / Queue / EQ Stage */}
             <div className="flex-1 min-h-0 py-2 flex flex-col">
               {mobileMode === "eq" ? (
-                <div className="aura-scroll flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-black/30 p-4 backdrop-blur-md">
+                <div className="aura-scroll flex-1 overflow-y-auto rounded-2xl border border-white/10 bg-[#1C1C1E]/60 p-4 backdrop-blur-md">
                   <EqualizerPanel
                     eqPreset={settings.eqPreset}
                     eqBands={settings.eqBands}
@@ -779,7 +792,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   />
                 </div>
               ) : mobileMode === "queue" ? (
-                <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-white/10 bg-black/30 p-4 backdrop-blur-md">
+                <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-white/10 bg-[#1C1C1E]/60 p-4 backdrop-blur-md">
                   <QueuePanel
                     queue={queue}
                     queueIndex={queueIndex}
@@ -828,7 +841,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onClick={() => setMobileMode("cover")}
                   className="flex h-11 items-center gap-1.5 rounded-2xl bg-white/[0.08] px-3 text-xs font-bold text-white hover:bg-white/15 active:scale-95 spitifi-smooth-transition"
                 >
-                  <Disc3 className="h-4 w-4 text-[#1ED760]" />
+                  <Disc3 className="h-4 w-4 text-[#FA243C]" />
                   <span>Sampul</span>
                 </button>
 
@@ -845,7 +858,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     type="button"
                     onClick={onTogglePlay}
                     aria-label={isPlaying ? "Jeda" : "Putar"}
-                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#121212] shadow-lg active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-black shadow-lg active:scale-95"
                   >
                     {isPlaying ? (
                       <Pause className="h-6 w-6 fill-current" />
@@ -870,7 +883,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   }
                   className={`flex h-11 items-center gap-1.5 rounded-2xl px-3 text-xs font-bold active:scale-95 spitifi-smooth-transition ${
                     mobileMode === "queue"
-                      ? "bg-[#1DB954] text-[#121212]"
+                      ? "bg-[#FA243C] text-white"
                       : "bg-white/[0.08] text-white hover:bg-white/15"
                   }`}
                 >
@@ -879,8 +892,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* ===================================================================== */}
@@ -915,7 +927,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   : "text-white/70 hover:bg-white/10 hover:text-white"
               }`}
             >
-              <FileText className="h-3.5 w-3.5 text-[#1ED760]" />
+              <FileText className="h-3.5 w-3.5 text-[#FA243C]" />
               <span>Lirik</span>
             </button>
             <button
@@ -923,7 +935,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               onClick={() => setDesktopPanel(desktopPanel === "queue" ? "lyrics" : "queue")}
               className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold spitifi-smooth-transition ${
                 desktopPanel === "queue"
-                  ? "bg-white/15 text-[#1ED760]"
+                  ? "bg-white/15 text-[#FA243C]"
                   : "text-white/70 hover:bg-white/10 hover:text-white"
               }`}
             >
@@ -935,7 +947,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               onClick={() => setDesktopPanel(desktopPanel === "eq" ? "lyrics" : "eq")}
               className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold spitifi-smooth-transition ${
                 desktopPanel === "eq"
-                  ? "bg-white/15 text-[#1ED760]"
+                  ? "bg-white/15 text-[#FA243C]"
                   : "text-white/70 hover:bg-white/10 hover:text-white"
               }`}
             >
@@ -949,7 +961,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
         <div className="mx-auto grid w-full max-w-6xl flex-1 min-h-0 grid-cols-12 items-center gap-12 xl:gap-16 px-8 py-4">
           {/* Left Column: Centered Rounded-2xl HD Artwork + Metadata + Star/Options + Scrubber + Full Controls + Volume */}
           <div className="col-span-5 flex flex-col items-center justify-center">
-            <div className="relative mx-auto aspect-square w-full max-w-[380px] overflow-hidden rounded-2xl bg-[#181818] shadow-[0_28px_70px_rgba(0,0,0,0.65)] ring-1 ring-white/10">
+            <div className="relative mx-auto aspect-square w-full max-w-[380px] overflow-hidden rounded-2xl bg-[#1C1C1E] shadow-[0_28px_70px_rgba(0,0,0,0.65)] ring-1 ring-white/10">
               <img
                 src={cover}
                 alt={track ? track.title : "Spitifi"}
@@ -961,7 +973,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
               />
               {isLoading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                  <Loader2 className="h-8 w-8 animate-spin text-[#1DB954]" />
+                  <Loader2 className="h-8 w-8 animate-spin text-[#FA243C]" />
                 </div>
               )}
             </div>
@@ -986,7 +998,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   >
                     <Star
                       className={`h-5 w-5 transition-colors ${
-                        isFavorite ? "fill-[#1ED760] text-[#1ED760]" : "text-white/85"
+                        isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-white/85"
                       }`}
                     />
                   </button>
@@ -1031,7 +1043,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 onClick={onToggleShuffle}
                 aria-label="Acak antrean"
                 className={`flex h-10 w-10 items-center justify-center rounded-full spitifi-smooth-transition ${
-                  settings.shuffle ? "text-[#1ED760]" : "text-white/65 hover:text-white"
+                  settings.shuffle ? "text-[#FA243C]" : "text-white/65 hover:text-white"
                 }`}
               >
                 <Shuffle className="h-5 w-5" />
@@ -1050,7 +1062,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 type="button"
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? "Jeda" : "Putar"}
-                className="flex h-15 w-15 items-center justify-center rounded-full bg-white text-[#121212] shadow-2xl hover:scale-105 active:scale-95 spitifi-smooth-transition"
+                className="flex h-15 w-15 items-center justify-center rounded-full bg-white text-black shadow-2xl hover:scale-105 active:scale-95 spitifi-smooth-transition"
               >
                 {isPlaying ? (
                   <Pause className="h-7 w-7 fill-current" />
@@ -1074,7 +1086,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 aria-label={`Mode ulang: ${settings.repeatMode}`}
                 className={`flex h-10 w-10 items-center justify-center rounded-full spitifi-smooth-transition ${
                   settings.repeatMode !== "off"
-                    ? "text-[#1ED760]"
+                    ? "text-[#FA243C]"
                     : "text-white/65 hover:text-white"
                 }`}
               >
@@ -1113,7 +1125,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
             </div>
 
             {(hasActiveSleep || campurMode) && (
-              <div className="mx-auto mt-2.5 flex w-full max-w-[380px] items-center gap-4 text-[11px] font-semibold text-[#1ED760]">
+              <div className="mx-auto mt-2.5 flex w-full max-w-[380px] items-center gap-4 text-[11px] font-semibold text-[#FA243C]">
                 {hasActiveSleep && (
                   <span className="inline-flex items-center gap-1.5">
                     <Moon className="h-3.5 w-3.5" />
@@ -1135,7 +1147,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
           {/* Right Column: Large Apple Music Synced Lyrics (or Queue / EQ) */}
           <div className="col-span-7 flex h-[min(74vh,640px)] flex-col min-h-0">
             {desktopPanel === "eq" ? (
-              <div className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-3xl border border-white/10 bg-black/30 p-6 backdrop-blur-md">
+              <div className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-3xl border border-white/10 bg-[#1C1C1E]/60 p-6 backdrop-blur-md">
                 <EqualizerPanel
                   eqPreset={settings.eqPreset}
                   eqBands={settings.eqBands}
@@ -1147,7 +1159,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 />
               </div>
             ) : desktopPanel === "queue" ? (
-              <div className="flex-1 min-h-0 flex flex-col rounded-3xl border border-white/10 bg-black/30 p-6 backdrop-blur-md">
+              <div className="flex-1 min-h-0 flex flex-col rounded-3xl border border-white/10 bg-[#1C1C1E]/60 p-6 backdrop-blur-md">
                 <QueuePanel
                   queue={queue}
                   queueIndex={queueIndex}

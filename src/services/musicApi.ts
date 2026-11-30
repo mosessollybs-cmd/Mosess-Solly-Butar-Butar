@@ -110,6 +110,7 @@ interface ItunesMetadataItem {
   trackTimeMillis?: number;
   primaryGenreName?: string;
   country?: string;
+  trackExplicitness?: string;
 }
 
 interface ItunesMetadataResponse {
@@ -499,6 +500,7 @@ async function searchItunesCatalogMetadata(
           item.primaryGenreName,
           `${item.trackName} ${item.artistName} ${term}`
         ),
+        isExplicit: item.trackExplicitness === "explicit",
         addedAt: Date.now(),
       });
     }
@@ -624,6 +626,7 @@ export function curatedChartToTrack(item: ChartTrack): Track {
     downloadable: Boolean(item.streamUrl),
     genre: item.genre,
     moodCategory: item.moodCategory,
+    isExplicit: item.isExplicit,
     addedAt: Date.now(),
   };
 }

@@ -1,13 +1,12 @@
 import React, { memo } from "react";
 import {
-  CheckCircle2,
   Home,
   Library,
   Loader2,
   Pause,
   Play,
-  Plus,
   Search,
+  SkipForward,
   Sparkles,
 } from "lucide-react";
 import type { Track } from "../types/music";
@@ -22,9 +21,10 @@ interface MobileBottomNavProps {
   ambientColor: string;
   isPlaying: boolean;
   isLoading: boolean;
-  isFavorite: boolean;
+  isFavorite?: boolean;
   onTogglePlay: () => void;
-  onToggleFavorite: (track: Track) => void;
+  onNext: () => void;
+  onToggleFavorite?: (track: Track) => void;
   onOpenFullPlayer: () => void;
 }
 
@@ -43,35 +43,23 @@ const MobileBottomNavInner: React.FC<MobileBottomNavProps> = ({
   activeTab,
   onSelectTab,
   currentTrack,
-  ambientColor,
   isPlaying,
   isLoading,
-  isFavorite,
   onTogglePlay,
-  onToggleFavorite,
+  onNext,
   onOpenFullPlayer,
 }) => {
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
-      {/* Floating Adaptive Mini-Player Bar */}
+      {/* Apple Music Style Floating Pill Mini-Player Bar */}
       {currentTrack && (
-        <div className="mx-auto w-full max-w-2xl px-2 pb-1.5">
-          <div
-            style={{
-              backgroundColor: ambientColor || "#1E3A2F",
-            }}
-            className="relative flex items-center gap-2.5 overflow-hidden rounded-xl px-2.5 py-2 shadow-xl"
-          >
-            {/* Dark contrast scrim so white text always meets >= 4.5:1 contrast */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-black/40"
-            />
-
+        <div className="mx-auto w-full max-w-2xl px-3 pb-2">
+          <div className="relative flex items-center gap-3 overflow-hidden rounded-full border border-white/12 bg-[#1C1C1E]/85 px-2.5 py-2 shadow-[0_14px_36px_rgba(0,0,0,0.75)] backdrop-blur-xl">
             <button
               type="button"
               onClick={onOpenFullPlayer}
-              className="relative z-10 flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              aria-label="Buka Now Playing layar penuh"
             >
               <img
                 src={currentTrack.coverUrl || DEFAULT_COVER_IMAGE}
@@ -80,55 +68,51 @@ const MobileBottomNavInner: React.FC<MobileBottomNavProps> = ({
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
                 }}
-                className="h-10 w-10 rounded-lg object-cover shrink-0 bg-[#181818]"
+                className="h-10 w-10 rounded-full object-cover object-center ring-1 ring-white/15 shrink-0 bg-black"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-white">
+                <p className="truncate text-[13px] font-bold text-white leading-tight">
                   {currentTrack.title}
                 </p>
-                <p className="truncate text-[11px] text-neutral-200">
+                <p className="truncate text-[11px] text-[#8E8E93] leading-tight mt-0.5">
                   {currentTrack.artist}
                 </p>
               </div>
             </button>
 
-            <div className="relative z-10 flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onToggleFavorite(currentTrack)}
-                aria-label={isFavorite ? "Hapus dari Favorit" : "Sukai lagu"}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white"
-              >
-                {isFavorite ? (
-                  <CheckCircle2 className="h-5 w-5 fill-[#1DB954] text-[#121212]" />
-                ) : (
-                  <Plus className="h-5 w-5" />
-                )}
-              </button>
-
+            <div className="flex items-center gap-0.5 pr-1 shrink-0">
               <button
                 type="button"
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? "Jeda" : "Putar"}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white active:scale-95 transition-transform"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 active:scale-95 transition-transform"
               >
                 {isLoading ? (
-                  <Loader2 className="h-5 w-5 animate-spin text-[#1ED760]" />
+                  <Loader2 className="h-5 w-5 animate-spin text-[#FA243C]" />
                 ) : isPlaying ? (
                   <Pause className="h-5 w-5 fill-current" />
                 ) : (
                   <Play className="ml-0.5 h-5 w-5 fill-current" />
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label="Lagu berikutnya"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-white/10 active:scale-95 transition-transform"
+              >
+                <SkipForward className="h-5 w-5 fill-current" />
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Full-Width 4-Tab Bottom Navigation Bar on Phone & Tablet */}
+      {/* Apple Music Translucent Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi Utama"
-        className="w-full border-t border-white/[0.08] bg-[#121212] pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1"
+        className="w-full border-t border-white/10 bg-[#1C1C1E]/85 backdrop-blur-xl pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1"
       >
         <div className="mx-auto grid max-w-2xl grid-cols-4 items-center">
           {TABS.map((tab) => {
@@ -140,7 +124,7 @@ const MobileBottomNavInner: React.FC<MobileBottomNavProps> = ({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
-                  isActive ? "text-[#1ED760]" : "text-neutral-400 hover:text-white"
+                  isActive ? "text-[#FA243C]" : "text-[#8E8E93] hover:text-white"
                 }`}
               >
                 <Icon className="h-5 w-5" />

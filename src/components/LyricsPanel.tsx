@@ -1,9 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Check,
-  Clock,
   Crosshair,
-  Edit3,
   FileText,
   Loader2,
   RefreshCw,
@@ -13,11 +10,8 @@ import type { Track } from "../types/music";
 import { getLyrics, saveLyrics } from "../services/db";
 import {
   buildLyricDisplayItems,
-  formatLrcTimestamp,
   formatLyricBadgeTime,
   parseLyrics,
-  serializeSyncedLyrics,
-  type SyncedLyricLine,
 } from "../services/lrcParser";
 
 interface LyricsPanelProps {
@@ -117,18 +111,11 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   onSeek,
   immersive = false,
 }) => {
-  const [tapTime, setTapTime] = useState(0);
   const [activeLineIdx, setActiveLineIdx] = useState(-1);
   const [liveDuration, setLiveDuration] = useState(duration);
   const [lyrics, setLyrics] = useState("");
-  const [isEditing, setIsEditing] = useState(false);
-  const [isTapSyncing, setIsTapSyncing] = useState(false);
-  const [tapCursor, setTapCursor] = useState(0);
-  const [tapStampedLines, setTapStampedLines] = useState<SyncedLyricLine[]>([]);
   const [isFetchingOnline, setIsFetchingOnline] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
   const [autoFollow, setAutoFollow] = useState(true);
-  const [estimatePlainSync, setEstimatePlainSync] = useState(true);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
@@ -137,8 +124,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   const activeLineIdxRef = useRef(-1);
   const liveDurationRef = useRef(duration);
   liveDurationRef.current = liveDuration;
-  const isTapSyncingRef = useRef(false);
-  isTapSyncingRef.current = isTapSyncing;
 
   useEffect(() => {
     setLiveDuration(duration);
@@ -147,8 +132,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   useEffect(() => {
     if (!track) {
       setLyrics("");
-      setIsEditing(false);
-      setIsTapSyncing(false);
       setActiveLineIdx(-1);
       activeLineIdxRef.current = -1;
       lastTrackIdRef.current = null;
@@ -156,8 +139,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     }
 
     lastTrackIdRef.current = track.id;
-    setIsEditing(false);
-    setIsTapSyncing(false);
     setAutoFollow(true);
     setActiveLineIdx(-1);
     activeLineIdxRef.current = -1;
@@ -208,8 +189,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   parsedRef.current = parsed;
   const displayItemsRef = useRef(displayItems);
   displayItemsRef.current = displayItems;
-  const estimatePlainSyncRef = useRef(estimatePlainSync);
-  estimatePlainSyncRef.current = estimatePlainSync;
   const trackDurationRef = useRef(track?.duration || 0);
   trackDurationRef.current = track?.duration || 0;
 
@@ -228,7 +207,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       }
       return active;
     }
-    if (!p.isSynced && estimatePlainSyncRef.current && p.plainLines.length > 0) {
+    if (!p.isSynced && p.plainLines.length > 0) {
       const totalDur = d > 0 ? d : liveDurationRef.current > 0 ? liveDurationRef.current : trackDurationRef.current;
       if (totalDur <= 0 || t <= 0) return -1;
       const ratio = Math.min(0.999, Math.max(0, t / totalDur));
@@ -244,9 +223,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
         liveDurationRef.current = d;
         setLiveDuration(d);
       }
-      if (isTapSyncingRef.current) {
-        setTapTime(t);
-      }
       const nextIdx = computeActiveIdx(t, d);
       if (nextIdx !== activeLineIdxRef.current) {
         activeLineIdxRef.current = nextIdx;
@@ -261,14 +237,14 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       activeLineIdxRef.current = nextIdx;
       setActiveLineIdx(nextIdx);
     }
-  }, [parsed, displayItems, estimatePlainSync]);
+  }, [parsed, displayItems]);
 
   const activeDisplayIndex = parsed.isSynced ? activeLineIdx : -1;
   const estimatedPlainIndex = !parsed.isSynced ? activeLineIdx : -1;
   const effectiveActiveIndex = activeLineIdx;
 
   useEffect(() => {
-    if (!autoFollow || isEditing || isTapSyncing || effectiveActiveIndex < 0) return;
+    if (!autoFollow || effectiveActiveIndex < 0) return;
     const frameId = requestAnimationFrame(() => {
       const container = containerRef.current;
       const el = activeLineRef.current;
@@ -283,18 +259,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       container.scrollTo({ top: targetTop, behavior: "smooth" });
     });
     return () => cancelAnimationFrame(frameId);
-  }, [effectiveActiveIndex, autoFollow, isEditing, isTapSyncing]);
-
-  const handleSave = async (nextText?: string) => {
-    if (!track) return;
-    const finalText = nextText ?? lyrics;
-    await saveLyrics(track.id, finalText);
-    setLyrics(finalText);
-    setIsEditing(false);
-    setIsTapSyncing(false);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2000);
-  };
+  }, [effectiveActiveIndex, autoFollow]);
 
   const handleRefreshOnline = async () => {
     if (!track || isFetchingOnline || !navigator.onLine) return;
@@ -302,54 +267,9 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     const fetched = await fetchLyricsWithVercelFallback(track);
     setIsFetchingOnline(false);
     if (fetched) {
-      await handleSave(fetched);
+      setLyrics(fetched);
+      await saveLyrics(track.id, fetched);
     }
-  };
-
-  const startTapSync = () => {
-    const sourceLines = parsed.isSynced
-      ? parsed.lines.map((l) => l.text).filter(Boolean)
-      : parsed.plainLines;
-    if (sourceLines.length === 0) return;
-    setTapStampedLines(sourceLines.map((text) => ({ time: -1, text })));
-    setTapCursor(0);
-    setIsEditing(false);
-    setIsTapSyncing(true);
-  };
-
-  const stampCurrentTapLine = () => {
-    if (!isTapSyncing || tapCursor >= tapStampedLines.length) return;
-    const stampedTime = Math.max(0, currentTimeRef.current);
-    const updated = tapStampedLines.map((item, idx) =>
-      idx === tapCursor ? { ...item, time: stampedTime } : item
-    );
-    setTapStampedLines(updated);
-    const nextCursor = tapCursor + 1;
-    if (nextCursor >= updated.length) {
-      const lrcOutput = serializeSyncedLyrics(
-        updated.map((l, i) => ({
-          time: l.time >= 0 ? l.time : i * 3,
-          text: l.text,
-        }))
-      );
-      void handleSave(lrcOutput);
-    } else {
-      setTapCursor(nextCursor);
-    }
-  };
-
-  const finishTapSyncEarly = () => {
-    const valid = tapStampedLines.filter((l) => l.time >= 0);
-    if (valid.length === 0) {
-      setIsTapSyncing(false);
-      return;
-    }
-    const lastStampedTime = valid[valid.length - 1].time;
-    const completed = tapStampedLines.map((item, idx) => {
-      if (item.time >= 0) return item;
-      return { ...item, time: lastStampedTime + (idx - valid.length + 1) * 3 };
-    });
-    void handleSave(serializeSyncedLyrics(completed));
   };
 
   if (!track) {
@@ -358,7 +278,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
         <FileText className="h-8 w-8 text-neutral-600" />
         <p className="mt-3 text-sm font-semibold text-neutral-300">Belum ada lagu diputar</p>
         <p className="mt-1 text-xs text-neutral-500">
-          Pilih lagu untuk melihat lirik sinkron otomatis atau menyimpannya secara offline.
+          Pilih lagu untuk melihat lirik sinkron otomatis.
         </p>
       </div>
     );
@@ -392,7 +312,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     if (dist === 2) {
       return {
         opacity: immersive ? 0.32 : 0.34,
-        filter: immersive ? "blur(1.4px)" : "blur(1.4px)",
+        filter: "blur(1.4px)",
         transform: "translate3d(0, 0, 0) scale(0.99)",
       };
     }
@@ -404,228 +324,80 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col space-y-2.5">
+    <div className="flex h-full min-h-0 flex-col space-y-2">
+      {/* Clean Read-Only Header (No Edit Button) */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3
-              className={`truncate font-bold text-white ${
-                immersive ? "text-xs uppercase tracking-[0.14em] text-white/75" : "text-sm"
+              className={`truncate font-bold ${
+                immersive
+                  ? "text-xs uppercase tracking-[0.14em] text-white/75"
+                  : "text-sm text-white"
               }`}
             >
               {immersive ? "Lirik" : track.title}
             </h3>
-            {parsed.isSynced && !isEditing && !isTapSyncing && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#1ED760] shrink-0">
+            {parsed.isSynced && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FA243C] shrink-0">
                 <Sparkles className="h-3 w-3" />
                 Live Sync
               </span>
             )}
           </div>
-          {!immersive && <p className="truncate text-xs text-neutral-400">{track.artist}</p>}
+          {!immersive && <p className="truncate text-xs text-[#8E8E93]">{track.artist}</p>}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {savedNotice && (
-            <span className="inline-flex items-center gap-1 text-xs text-[#1ED760]">
-              <Check className="h-3.5 w-3.5" />
-              Tersimpan
-            </span>
+          {!autoFollow && effectiveActiveIndex >= 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAutoFollow(true);
+                const container = containerRef.current;
+                const el = activeLineRef.current;
+                if (container && el) {
+                  const containerRect = container.getBoundingClientRect();
+                  const elRect = el.getBoundingClientRect();
+                  const offsetWithin = elRect.top - containerRect.top + container.scrollTop;
+                  const targetTop = Math.max(
+                    0,
+                    offsetWithin - container.clientHeight / 2 + el.clientHeight / 2
+                  );
+                  container.scrollTo({ top: targetTop, behavior: "smooth" });
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-[#FA243C] px-2.5 py-1 text-[10px] font-bold text-white"
+            >
+              <Crosshair className="h-3 w-3" />
+              <span>Ikuti</span>
+            </button>
           )}
 
-          {!isEditing && !isTapSyncing && (
-            <>
-              {navigator.onLine && (
-                <button
-                  type="button"
-                  disabled={isFetchingOnline}
-                  onClick={() => void handleRefreshOnline()}
-                  title="Cari ulang lirik LRC sinkron"
-                  aria-label="Cari ulang lirik sinkron"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#242424] text-neutral-300 hover:bg-[#2F2F2F] hover:text-white transition disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isFetchingOnline ? "animate-spin" : ""}`} />
-                </button>
-              )}
-
-              {parsed.plainLines.length > 0 && !parsed.isSynced && (
-                <button
-                  type="button"
-                  onClick={startTapSync}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1.5 text-[11px] font-semibold text-[#1ED760] hover:bg-[#2F2F2F] transition"
-                >
-                  <Clock className="h-3 w-3" />
-                  <span>Tap Sync</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsTapSyncing(false);
-                  setIsEditing(true);
-                }}
-                className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2F2F2F] transition"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                <span>{lyrics ? "Edit" : "Tempel"}</span>
-              </button>
-            </>
-          )}
-
-          {isEditing && (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="rounded-full bg-[#242424] px-3 py-1.5 text-xs text-neutral-300 hover:text-white"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSave()}
-                className="rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760] transition"
-              >
-                Simpan
-              </button>
-            </>
+          {navigator.onLine && (
+            <button
+              type="button"
+              disabled={isFetchingOnline}
+              onClick={() => void handleRefreshOnline()}
+              title="Muat ulang lirik sinkron"
+              aria-label="Muat ulang lirik sinkron"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetchingOnline ? "animate-spin text-[#FA243C]" : ""}`} />
+            </button>
           )}
         </div>
       </div>
 
-      {!isEditing && !isTapSyncing && lyrics && (
-        <div className="flex shrink-0 items-center justify-between gap-2 text-[11px] text-neutral-400">
-          <span>
-            {parsed.isSynced
-              ? "Ketuk baris lirik untuk melompat ke bagian lagu"
-              : "Lirik teks · Klik Tap Sync untuk waktu presisi"}
-          </span>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {!parsed.isSynced && (
-              <button
-                type="button"
-                onClick={() => setEstimatePlainSync((v) => !v)}
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition ${
-                  estimatePlainSync
-                    ? "bg-[#1DB954]/20 text-[#1ED760]"
-                    : "bg-[#242424] text-neutral-400"
-                }`}
-              >
-                {estimatePlainSync ? "Estimasi Aktif" : "Estimasi Mati"}
-              </button>
-            )}
-
-            {!autoFollow && effectiveActiveIndex >= 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoFollow(true);
-                  const container = containerRef.current;
-                  const el = activeLineRef.current;
-                  if (container && el) {
-                    const containerRect = container.getBoundingClientRect();
-                    const elRect = el.getBoundingClientRect();
-                    const offsetWithin = elRect.top - containerRect.top + container.scrollTop;
-                    const targetTop = Math.max(
-                      0,
-                      offsetWithin - container.clientHeight / 2 + el.clientHeight / 2
-                    );
-                    container.scrollTo({ top: targetTop, behavior: "smooth" });
-                  }
-                }}
-                className="inline-flex items-center gap-1 rounded-full bg-[#1DB954] px-2.5 py-0.5 text-[10px] font-bold text-[#121212]"
-              >
-                <Crosshair className="h-3 w-3" />
-                <span>Ikuti</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {isEditing ? (
-        <div className="space-y-2">
-          <p className="text-[11px] text-neutral-400">
-            Mendukung format timestamp LRC (<span className="font-mono-tabular text-[#1ED760]">[00:15.20] Baris lirik</span>) atau teks biasa.
-          </p>
-          <textarea
-            value={lyrics}
-            onChange={(e) => setLyrics(e.target.value)}
-            placeholder="[00:12.40] Tempel lirik LRC atau teks biasa di sini..."
-            rows={11}
-            className="w-full rounded-xl border border-white/10 bg-[#121212] p-3.5 text-sm leading-relaxed text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
-          />
-        </div>
-      ) : isTapSyncing ? (
-        <div className="flex flex-1 min-h-0 flex-col rounded-xl bg-[#181818] p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-bold text-[#1ED760]">Mode Rekam Waktu (Tap Sync)</p>
-              <p className="font-mono-tabular text-[11px] text-neutral-400">
-                Posisi: {formatLrcTimestamp(tapTime)} · Baris {Math.min(tapCursor + 1, tapStampedLines.length)}/{tapStampedLines.length}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setIsTapSyncing(false)}
-                className="rounded-full bg-[#282828] px-3 py-1 text-[11px] text-neutral-300"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={finishTapSyncEarly}
-                className="rounded-full bg-[#1DB954] px-3 py-1 text-[11px] font-bold text-[#121212]"
-              >
-                Selesai
-              </button>
-            </div>
-          </div>
-
-          <div className="aura-scroll flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-1">
-            {tapStampedLines.map((line, idx) => {
-              const isCurrentTarget = idx === tapCursor;
-              const isStamped = line.time >= 0;
-              return (
-                <div
-                  key={`tap_${idx}`}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition ${
-                    isCurrentTarget
-                      ? "bg-[#1DB954]/20 text-[#1ED760] font-bold"
-                      : isStamped
-                      ? "bg-[#242424] text-neutral-300"
-                      : "text-neutral-500"
-                  }`}
-                >
-                  <span className="truncate">{line.text}</span>
-                  <span className="font-mono-tabular text-[10px] shrink-0">
-                    {isStamped ? formatLyricBadgeTime(line.time) : "--:--"}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={stampCurrentTapLine}
-            className="w-full shrink-0 rounded-full bg-[#1DB954] py-2.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760] active:scale-[0.98] transition"
-          >
-            Tandai Baris Ini ({formatLyricBadgeTime(tapTime)})
-          </button>
-        </div>
-      ) : isFetchingOnline ? (
+      {isFetchingOnline ? (
         <div
-          className={`flex flex-1 flex-col items-center justify-center rounded-xl py-12 text-center ${
-            immersive ? "bg-white/[0.04]" : "bg-[#181818]"
+          className={`flex flex-1 flex-col items-center justify-center rounded-2xl py-12 text-center ${
+            immersive ? "bg-white/[0.04]" : "bg-[#1C1C1E]"
           }`}
         >
-          <Loader2 className="h-6 w-6 animate-spin text-[#1DB954]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[#FA243C]" />
           <p className="mt-3 text-xs font-medium text-neutral-300">
-            Mencari lirik sinkron (LRC) untuk {track.title}...
+            Mencari lirik sinkron untuk {track.title}...
           </p>
         </div>
       ) : parsed.isSynced ? (
@@ -647,7 +419,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
             immersive
               ? "rounded-2xl bg-transparent px-1 sm:px-4 py-20 lg:py-28 space-y-4 sm:space-y-5"
-              : "rounded-xl bg-[#181818]/90 px-4 py-8 space-y-3"
+              : "rounded-xl bg-[#1C1C1E]/90 px-4 py-8 space-y-3"
           }`}
         >
           {displayItems.map((item, idx) => {
@@ -720,7 +492,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   <span
                     className={`font-mono-tabular mt-1 text-[10px] shrink-0 transition-opacity ${
                       isActive
-                        ? "text-[#1ED760] opacity-100"
+                        ? "text-[#FA243C] opacity-100"
                         : "text-neutral-500 opacity-0 group-hover:opacity-100"
                     }`}
                   >
@@ -749,7 +521,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
             immersive
               ? "rounded-2xl bg-transparent px-1 sm:px-4 py-16 lg:py-24 space-y-3.5"
-              : "rounded-xl bg-[#181818]/90 px-4 py-6 space-y-2.5"
+              : "rounded-xl bg-[#1C1C1E]/90 px-4 py-6 space-y-2.5"
           }`}
         >
           {parsed.plainLines.map((line, idx) => {
@@ -777,43 +549,33 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
         </div>
       ) : (
         <div
-          className={`rounded-xl border border-dashed border-white/15 p-6 text-center space-y-3 ${
-            immersive ? "bg-white/[0.04]" : "bg-[#181818]"
+          className={`flex flex-1 flex-col items-center justify-center rounded-2xl border border-white/10 p-6 text-center space-y-3 ${
+            immersive ? "bg-white/[0.04]" : "bg-[#1C1C1E]"
           }`}
         >
           <div>
             <p className="text-sm font-semibold text-neutral-200">
               Lirik belum tersedia untuk lagu ini.
             </p>
-            <p className="mt-1 text-xs text-neutral-400">
-              Tempel lirik LRC atau teks biasa untuk menyimpannya secara offline di perangkatmu.
+            <p className="mt-1 text-xs text-[#8E8E93]">
+              Lirik sinkron otomatis akan muncul saat tersedia dari katalog LRCLIB.
             </p>
           </div>
-          <div className="flex items-center justify-center gap-2">
-            {navigator.onLine && (
-              <button
-                type="button"
-                onClick={() => void handleRefreshOnline()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Cari Lirik</span>
-              </button>
-            )}
+          {navigator.onLine && (
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760] transition"
+              onClick={() => void handleRefreshOnline()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition"
             >
-              <Edit3 className="h-3.5 w-3.5" />
-              <span>Tempel Lirik</span>
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Coba Muat Ulang Lirik</span>
             </button>
-          </div>
+          )}
         </div>
       )}
 
-      {isPlaying && parsed.isSynced && activeDisplayIndex >= 0 && !isEditing && !isTapSyncing && (
-        <div className="flex shrink-0 items-center justify-between text-[10px] text-neutral-400 px-1">
+      {isPlaying && parsed.isSynced && activeDisplayIndex >= 0 && (
+        <div className="flex shrink-0 items-center justify-between text-[10px] text-white/55 px-1">
           <span>Apple Music Live Sync</span>
           <span className="font-mono-tabular">
             {activeDisplayIndex + 1} / {displayItems.length}

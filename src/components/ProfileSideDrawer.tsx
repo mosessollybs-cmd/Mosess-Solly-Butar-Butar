@@ -100,7 +100,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
       {/* Lightweight Slide-in Left Drawer */}
       <aside
         aria-label="Menu Profil"
-        className="relative z-10 flex h-full w-[86vw] max-w-[340px] flex-col bg-[#181818] border-r border-white/[0.08] shadow-2xl"
+        className="relative z-10 flex h-full w-[86vw] max-w-[340px] flex-col bg-[#1C1C1E] border-r border-white/10 shadow-2xl"
       >
         <input
           ref={avatarInputRef}
@@ -139,7 +139,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAvatarPicker((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#1ED760] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#FA243C] hover:underline"
                 >
                   <Camera className="h-3 w-3" />
                   <span>Ganti Foto Profil</span>
@@ -151,14 +151,14 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Tutup panel profil"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white shrink-0"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#8E8E93] hover:bg-white/10 hover:text-white shrink-0"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {showAvatarPicker && (
-            <div className="mt-3 rounded-xl bg-[#121212] p-3 space-y-2.5 border border-white/[0.08]">
+            <div className="mt-3 rounded-xl bg-black p-3 space-y-2.5 border border-white/10">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-neutral-300">
                   Pilih Avatar atau Upload Foto
@@ -166,7 +166,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => avatarInputRef.current?.click()}
-                  className="rounded-full bg-[#1DB954] px-3 py-1 text-[11px] font-bold text-[#121212] hover:bg-[#1ED760]"
+                  className="rounded-full bg-[#FA243C] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#FF375F]"
                 >
                   Upload Gambar
                 </button>
@@ -182,7 +182,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                     }}
                     className={`overflow-hidden rounded-full border-2 p-0.5 transition ${
                       profile.avatarUrl === av.url
-                        ? "border-[#1DB954]"
+                        ? "border-[#FA243C]"
                         : "border-transparent opacity-80 hover:opacity-100"
                     }`}
                     title={av.label}
@@ -200,12 +200,12 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
         </div>
 
         {/* Drawer Sub-navigation Tabs */}
-        <div className="grid grid-cols-3 gap-1 border-b border-white/[0.08] px-4 py-2.5 bg-[#121212]">
+        <div className="grid grid-cols-3 gap-1 border-b border-white/10 px-4 py-2.5 bg-black">
           <button
             type="button"
             onClick={() => setSection("overview")}
             className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              section === "overview" ? "bg-[#282828] text-[#1ED760]" : "text-neutral-400 hover:text-white"
+              section === "overview" ? "bg-[#2C2C2E] text-[#FA243C]" : "text-[#8E8E93] hover:text-white"
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" />
@@ -215,7 +215,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
             type="button"
             onClick={() => setSection("recent")}
             className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              section === "recent" ? "bg-[#282828] text-[#1ED760]" : "text-neutral-400 hover:text-white"
+              section === "recent" ? "bg-[#2C2C2E] text-[#FA243C]" : "text-[#8E8E93] hover:text-white"
             }`}
           >
             <Clock className="h-3.5 w-3.5" />
@@ -225,7 +225,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
             type="button"
             onClick={() => setSection("eq")}
             className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-              section === "eq" ? "bg-[#282828] text-[#1ED760]" : "text-neutral-400 hover:text-white"
+              section === "eq" ? "bg-[#2C2C2E] text-[#FA243C]" : "text-[#8E8E93] hover:text-white"
             }`}
           >
             <Sliders className="h-3.5 w-3.5" />
@@ -238,43 +238,43 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
           {section === "overview" && (
             <>
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#8E8E93]">
                   Statistik Mendengarkan
                 </h3>
                 <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl bg-[#222222] p-3.5">
+                  <div className="rounded-xl bg-[#2C2C2E] p-3.5">
                     <p className="font-mono-tabular text-2xl font-bold text-white">
                       {stats.totalPlays}
                     </p>
-                    <p className="mt-0.5 text-xs text-neutral-400">Total Lagu Diputar</p>
+                    <p className="mt-0.5 text-xs text-[#8E8E93]">Total Lagu Diputar</p>
                   </div>
-                  <div className="rounded-xl bg-[#222222] p-3.5">
-                    <p className="font-mono-tabular text-2xl font-bold text-[#1ED760]">
+                  <div className="rounded-xl bg-[#2C2C2E] p-3.5">
+                    <p className="font-mono-tabular text-2xl font-bold text-[#FA243C]">
                       {localCount}
                     </p>
-                    <p className="mt-0.5 text-xs text-neutral-400">File Offline Lokal</p>
+                    <p className="mt-0.5 text-xs text-[#8E8E93]">File Offline Lokal</p>
                   </div>
-                  <div className="rounded-xl bg-[#222222] p-3.5">
+                  <div className="rounded-xl bg-[#2C2C2E] p-3.5">
                     <p className="font-mono-tabular text-2xl font-bold text-white">
                       {favoriteCount}
                     </p>
-                    <p className="mt-0.5 text-xs text-neutral-400">Lagu Disukai</p>
+                    <p className="mt-0.5 text-xs text-[#8E8E93]">Lagu Disukai</p>
                   </div>
-                  <div className="rounded-xl bg-[#222222] p-3.5">
+                  <div className="rounded-xl bg-[#2C2C2E] p-3.5">
                     <p className="font-mono-tabular text-2xl font-bold text-white">
                       {playlistCount}
                     </p>
-                    <p className="mt-0.5 text-xs text-neutral-400">Playlist Pribadi</p>
+                    <p className="mt-0.5 text-xs text-[#8E8E93]">Playlist Pribadi</p>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#222222] p-4 space-y-2.5">
+              <div className="rounded-xl bg-[#2C2C2E] p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <User className="h-4 w-4 text-[#1DB954]" />
+                  <User className="h-4 w-4 text-[#FA243C]" />
                   <span>Info Akun Permanen</span>
                 </div>
-                <p className="text-xs leading-relaxed text-neutral-400">
+                <p className="text-xs leading-relaxed text-[#8E8E93]">
                   Profil <span className="font-semibold text-white">{profile.username}</span> otomatis tetap masuk saat aplikasi ditutup atau di-refresh.
                 </p>
                 <div className="pt-1">
@@ -286,10 +286,10 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onResetHiddenTracks}
-                  className="flex w-full items-center justify-between rounded-xl bg-[#222222] px-4 py-3 text-xs font-semibold text-neutral-200 hover:bg-[#2C2C2C]"
+                  className="flex w-full items-center justify-between rounded-xl bg-[#2C2C2E] px-4 py-3 text-xs font-semibold text-neutral-200 hover:bg-[#3A3A3C]"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <RotateCcw className="h-4 w-4 text-[#1DB954]" />
+                    <RotateCcw className="h-4 w-4 text-[#FA243C]" />
                     Pulihkan Lagu Disembunyikan ({hiddenCount})
                   </span>
                 </button>
@@ -299,7 +299,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
 
           {section === "recent" && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-400">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#8E8E93]">
                 Baru Diputar ({stats.recentTracks.length})
               </h3>
               {stats.recentTracks.length === 0 ? (
@@ -315,24 +315,24 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                       onPlayTrack(entry.track);
                       onClose();
                     }}
-                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#282828] transition-colors"
+                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#2C2C2E] transition-colors"
                   >
                     <img
                       src={entry.track.coverUrl || DEFAULT_COVER_IMAGE}
                       alt={entry.track.title}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="h-11 w-11 rounded object-cover shrink-0 bg-[#282828]"
+                      className="h-11 w-11 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-white">
                         {entry.track.title}
                       </p>
-                      <p className="truncate text-xs text-neutral-400">
+                      <p className="truncate text-xs text-[#8E8E93]">
                         {entry.track.artist} · {entry.playCount}x diputar
                       </p>
                     </div>
-                    <Play className="h-4 w-4 text-[#1DB954] shrink-0" />
+                    <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
                   </button>
                 ))
               )}
@@ -353,14 +353,14 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
         </div>
 
         {/* Bottom Logout Action */}
-        <div className="border-t border-white/[0.08] p-4">
+        <div className="border-t border-white/10 p-4">
           <button
             type="button"
             onClick={() => {
               onClose();
               onLogout();
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#282828] py-3 text-xs font-bold text-white hover:bg-rose-500/20 hover:text-rose-200 transition"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#2C2C2E] py-3 text-xs font-bold text-white hover:bg-rose-500/20 hover:text-rose-200 transition"
           >
             <LogOut className="h-4 w-4" />
             <span>Keluar / Ganti Akun</span>

@@ -45,8 +45,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           onClick={onToggleBassBoost}
           className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition whitespace-nowrap shrink-0 ${
             bassBoost
-              ? "bg-[#1DB954] text-[#121212]"
-              : "bg-[#282828] text-neutral-200 hover:bg-[#333333]"
+              ? "bg-[#FA243C] text-white"
+              : "bg-[#2C2C2E] text-neutral-200 hover:bg-[#3A3A3C]"
           }`}
         >
           <Zap className="h-3.5 w-3.5" />
@@ -55,7 +55,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
       </div>
 
       {isYouTube && (
-        <p className="rounded-lg bg-[#242424] px-3 py-2 text-[11px] leading-relaxed text-neutral-300">
+        <p className="rounded-lg bg-[#2C2C2E]/70 px-3 py-2 text-[11px] leading-relaxed text-neutral-300">
           Mode cadangan video memakai audio terisolasi. File offline &amp; stream audio langsung mengaktifkan Equalizer penuh.
         </p>
       )}
@@ -70,8 +70,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               onClick={() => onSelectPreset(preset)}
               className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
                 active
-                  ? "bg-[#1DB954] text-[#121212]"
-                  : "bg-[#242424] text-neutral-200 hover:bg-[#2F2F2F]"
+                  ? "bg-[#FA243C] text-white"
+                  : "bg-[#2C2C2E] text-neutral-200 hover:bg-[#3A3A3C]"
               }`}
             >
               {preset}
@@ -81,7 +81,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
       </div>
 
       {eqPreset === "Custom" && (
-        <div className="flex items-center justify-between text-xs text-[#1ED760]">
+        <div className="flex items-center justify-between text-xs text-[#FA243C]">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Sliders className="h-3.5 w-3.5" />
             Profil Kustom Aktif
@@ -97,7 +97,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
         </div>
       )}
 
-      <div className="rounded-xl bg-[#181818] border border-white/[0.06] space-y-3.5 p-4">
+      <div className="rounded-xl bg-[#1C1C1E] border border-white/10 space-y-3.5 p-4">
         {BAND_LABELS.map((label, idx) => {
           const val = eqBands[idx] ?? 0;
           return (
@@ -110,7 +110,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
                 <span
                   className={`font-mono-tabular font-semibold ${
                     val > 0
-                      ? "text-[#1ED760]"
+                      ? "text-[#FA243C]"
                       : val < 0
                       ? "text-sky-400"
                       : "text-neutral-400"
@@ -133,14 +133,14 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           );
         })}
 
-        <div className="flex items-center justify-between border-t border-white/[0.08] pt-3">
+        <div className="flex items-center justify-between border-t border-white/10 pt-3">
           <span className="font-mono-tabular text-[11px] text-neutral-500">
             -12 dB · +12 dB
           </span>
           <button
             type="button"
             onClick={() => onSelectPreset("Flat")}
-            className="text-xs font-medium text-neutral-400 hover:text-[#1ED760] transition"
+            className="text-xs font-medium text-neutral-400 hover:text-[#FA243C] transition"
           >
             Reset Flat ({EQ_PRESETS.Flat.join(", ")})
           </button>

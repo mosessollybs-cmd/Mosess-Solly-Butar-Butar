@@ -12,15 +12,22 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
           name: 'Spitifi',
           short_name: 'Spitifi',
           description: 'Spitifi — Hybrid Offline & Online Hi-Fi Music Player with 5-Band Equalizer & Live Lyrics.',
-          theme_color: '#0B0F14',
-          background_color: '#0B0F14',
+          theme_color: '#000000',
+          background_color: '#000000',
           display: 'standalone',
+          orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
           icons: [
@@ -41,6 +48,47 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'Putar Campur-Campur',
+              short_name: 'Campur',
+              description: 'Acak cerdas lagu-lagu hits lintas genre di Spitifi',
+              url: '/?shortcut=campur',
+              icons: [
+                {
+                  src: '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Lagu yang Disukai',
+              short_name: 'Disukai',
+              description: 'Buka koleksi lagu favoritmu di Spitifi',
+              url: '/?shortcut=favorites',
+              icons: [
+                {
+                  src: '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Cari Musik',
+              short_name: 'Cari',
+              description: 'Cari lagu resmi dan artis favorit tanpa batas',
+              url: '/?shortcut=search',
+              icons: [
+                {
+                  src: '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
             },
           ],
         },

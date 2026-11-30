@@ -14,7 +14,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-3.5 py-2 text-xs font-bold text-[#121212] transition hover:bg-[#1ED760] whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-2 rounded-full bg-[#FA243C] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#FF375F] whitespace-nowrap shrink-0"
       >
         <Download className="h-3.5 w-3.5" />
         <span>Install App</span>
@@ -28,15 +28,15 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-[#242424] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#303030] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 rounded-full bg-[#1C1C1E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#2C2C2E] whitespace-nowrap shrink-0"
         >
-          <Download className="h-3.5 w-3.5 text-[#1DB954]" />
+          <Download className="h-3.5 w-3.5 text-[#FA243C]" />
           <span>Install iOS</span>
         </button>
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#181818] p-6 text-white">
+            <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1C1C1E] p-6 text-white">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold">Pasang Spitifi di iPhone</h3>
                 <button
@@ -56,7 +56,7 @@ export const PWAInstallButton: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full rounded-full bg-[#1DB954] py-2.5 text-sm font-bold text-[#121212] transition hover:bg-[#1ED760]"
+                className="mt-5 w-full rounded-full bg-[#FA243C] py-2.5 text-sm font-bold text-white transition hover:bg-[#FF375F]"
               >
                 Mengerti
               </button>
@@ -77,7 +77,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-3 py-1.5 text-xs font-semibold text-[#1ED760] whitespace-nowrap shrink-0"
+      className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3 py-1.5 text-xs font-semibold text-[#FA243C] whitespace-nowrap shrink-0"
     >
       <WifiOff className="h-3.5 w-3.5" />
       <span>Offline</span>

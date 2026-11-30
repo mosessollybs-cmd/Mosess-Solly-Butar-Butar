@@ -193,7 +193,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
             type="button"
             disabled={isLoading}
             onClick={() => void handleSend(mood.prompt)}
-            className="flex items-center gap-2.5 overflow-hidden rounded-lg bg-[#232323] pr-2.5 text-left transition-colors hover:bg-[#2E2E2E] disabled:opacity-50"
+            className="flex items-center gap-2.5 overflow-hidden rounded-xl bg-[#1C1C1E] border border-white/[0.06] pr-2.5 text-left transition-colors hover:bg-[#2C2C2E] disabled:opacity-50"
           >
             <img
               src={mood.image}
@@ -213,13 +213,13 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
             key={msg.id}
             className={`rounded-2xl p-4 text-xs leading-relaxed ${
               msg.role === "user"
-                ? "ml-8 bg-[#1DB954] font-semibold text-[#121212]"
-                : "mr-4 bg-[#181818] border border-white/[0.06] text-neutral-100"
+                ? "ml-8 bg-[#FA243C] font-semibold text-white"
+                : "mr-4 bg-[#1C1C1E] border border-white/10 text-neutral-100"
             }`}
           >
             {msg.role === "assistant" && (
-              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-neutral-400">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#1ED760]">
+              <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-[#8E8E93]">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#FA243C]">
                   {msg.mode === "offline-analyzer" ? (
                     <Cpu className="h-3.5 w-3.5" />
                   ) : (
@@ -235,7 +235,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
                     onClick={() =>
                       onApplyEQPreset(msg.eqSuggestion as Exclude<EQPresetName, "Custom">)
                     }
-                    className="font-semibold text-[#1ED760] hover:underline whitespace-nowrap"
+                    className="font-semibold text-[#FA243C] hover:underline whitespace-nowrap"
                   >
                     Pakai EQ {msg.eqSuggestion}
                   </button>
@@ -246,7 +246,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
             <p className="text-[13px]">{msg.text}</p>
 
             {msg.matchedTracks && msg.matchedTracks.length > 0 && (
-              <div className="mt-3 space-y-1.5 border-t border-white/[0.08] pt-2.5">
+              <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-neutral-300">
                     Cocok di Pustaka Lokal ({msg.matchedTracks.length})
@@ -254,7 +254,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onPlayTrack(msg.matchedTracks![0], msg.matchedTracks!)}
-                    className="text-[11px] font-bold text-[#1ED760] hover:underline"
+                    className="text-[11px] font-bold text-[#FA243C] hover:underline"
                   >
                     Putar Semua
                   </button>
@@ -264,21 +264,21 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => onPlayTrack(t, msg.matchedTracks)}
-                    className="flex w-full items-center gap-2.5 rounded-lg bg-[#232323] px-2.5 py-2 text-left hover:bg-[#2E2E2E] transition"
+                    className="flex w-full items-center gap-2.5 rounded-xl bg-[#2C2C2E] px-2.5 py-2 text-left hover:bg-[#3A3A3C] transition"
                   >
                     <img
                       src={t.coverUrl || DEFAULT_COVER_IMAGE}
                       alt={t.title}
                       loading="lazy"
-                      className="h-9 w-9 rounded object-cover shrink-0"
+                      className="h-9 w-9 rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-white">{t.title}</p>
-                      <p className="truncate font-mono-tabular text-[11px] text-neutral-400">
+                      <p className="truncate font-mono-tabular text-[11px] text-[#8E8E93]">
                         {t.artist} {t.bpm ? `· ${t.bpm} BPM` : ""}
                       </p>
                     </div>
-                    <Play className="h-4 w-4 text-[#1DB954] shrink-0" />
+                    <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
                   </button>
                 ))}
               </div>
@@ -298,21 +298,21 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void playRecommendation(rec, recKey)}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg bg-[#232323] px-3 py-2.5 text-left hover:bg-[#2E2E2E] transition disabled:opacity-50"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#2C2C2E] px-3 py-2.5 text-left hover:bg-[#3A3A3C] transition disabled:opacity-50"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-bold text-white">
                           {rec.title} — {rec.artist}
                         </p>
-                        <p className="truncate text-[11px] text-neutral-400">
+                        <p className="truncate text-[11px] text-[#8E8E93]">
                           {rec.vibe}
                           {rec.bpmEstimate ? ` · ~${rec.bpmEstimate} BPM` : ""}
                         </p>
                       </div>
                       {busy ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-[#1DB954] shrink-0" />
+                        <Loader2 className="h-4 w-4 animate-spin text-[#FA243C] shrink-0" />
                       ) : (
-                        <Play className="h-4 w-4 text-[#1DB954] shrink-0" />
+                        <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
                       )}
                     </button>
                   );
@@ -323,8 +323,8 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
         ))}
 
         {isLoading && (
-          <div className="flex items-center gap-2 rounded-xl bg-[#181818] px-4 py-3 text-xs text-neutral-300">
-            <Loader2 className="h-4 w-4 animate-spin text-[#1DB954]" />
+          <div className="flex items-center gap-2 rounded-xl bg-[#1C1C1E] px-4 py-3 text-xs text-neutral-300">
+            <Loader2 className="h-4 w-4 animate-spin text-[#FA243C]" />
             <span>Lagi nyariin lagu yang pas buat mood kamu...</span>
           </div>
         )}
@@ -358,7 +358,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
         {!isOnline && (
           <span
             title="Mode Offline — memakai Audio Analyzer lokal"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#242424] text-[#1DB954] shrink-0"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] text-[#FA243C] shrink-0"
           >
             <WifiOff className="h-4 w-4" />
           </span>
@@ -368,13 +368,13 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Contoh: pilihin lagu adem buat pulang kerja bre..."
-          className="min-w-0 flex-1 rounded-full border border-white/10 bg-[#242424] px-4 py-2.5 text-xs text-white placeholder:text-neutral-400 focus:border-[#1DB954] focus:outline-none"
+          className="min-w-0 flex-1 rounded-full border border-white/10 bg-[#1C1C1E] px-4 py-2.5 text-xs text-white placeholder:text-[#8E8E93] focus:border-[#FA243C] focus:outline-none"
         />
         <button
           type="submit"
           disabled={isLoading || !input.trim()}
           aria-label="Kirim permintaan mood"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1DB954] text-[#121212] transition hover:bg-[#1ED760] disabled:opacity-40 shrink-0"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FA243C] text-white transition hover:bg-[#FF375F] disabled:opacity-40 shrink-0"
         >
           <Send className="h-4 w-4" />
         </button>

@@ -45,6 +45,7 @@ export function chartItemToTrack(item: ChartTrack): Track {
     downloadable: Boolean(item.streamUrl),
     genre: item.genre,
     moodCategory: item.moodCategory,
+    isExplicit: item.isExplicit,
     addedAt: Date.now(),
   };
 }
@@ -404,8 +405,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-[#1DB954] text-[#121212]"
-                    : "bg-[#242424] text-white hover:bg-[#303030]"
+                    ? "bg-[#FA243C] text-white"
+                    : "bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]"
                 }`}
               >
                 {f}
@@ -420,7 +421,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             onClick={onOpenEQ}
             aria-label="Buka 5-Band Equalizer"
             title="5-Band Equalizer"
-            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-full bg-[#242424] text-[#1ED760] hover:bg-[#303030] shrink-0"
+            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-[#FA243C] hover:bg-[#2C2C2E] shrink-0"
           >
             <Sliders className="h-4 w-4" />
           </button>
@@ -433,11 +434,11 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {heroShowcaseTracks.length > 0 && (
         <section
           aria-label="Sorotan Resmi"
-          className="hidden sm:block relative overflow-hidden rounded-xl bg-gradient-to-r from-[#2D0F16] via-[#1C1216] to-[#121212] p-4 md:p-5 border border-white/[0.06]"
+          className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2E0A14] via-[#1C1C1E] to-black p-4 md:p-5 border border-white/10"
         >
           <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
             {/* 3-Panel Studio Art Collage */}
-            <div className="relative flex h-28 md:h-36 w-full md:w-[280px] xl:w-[310px] shrink-0 overflow-hidden rounded-lg bg-[#181818] shadow-xl">
+            <div className="relative flex h-28 md:h-36 w-full md:w-[280px] xl:w-[310px] shrink-0 overflow-hidden rounded-xl bg-[#1C1C1E] shadow-xl">
               {heroShowcaseTracks.map((item, idx) => (
                 <img
                   key={`hero_art_${item.id}_${idx}`}
@@ -480,7 +481,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlayTrack(curatedTracks[0] || liveReleaseTracks[0], curatedTracks)}
-                  className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-extrabold text-[#121212] hover:bg-[#1ED760] active:scale-95 spitifi-smooth-transition"
+                  className="rounded-full bg-[#FA243C] px-5 py-2 text-xs font-extrabold text-white hover:bg-[#FF375F] active:scale-95 spitifi-smooth-transition"
                 >
                   Dengarkan sekarang
                 </button>
@@ -490,7 +491,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                     const mixed = [...curatedTracks].sort(() => Math.random() - 0.5);
                     if (mixed.length > 0) onPlayTrack(mixed[0], mixed);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-[#1ED760] hover:bg-[#303030] active:scale-95 spitifi-smooth-transition"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-[#FA243C] hover:bg-[#2C2C2E] active:scale-95 spitifi-smooth-transition"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Campur-Campur</span>
@@ -498,7 +499,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab("library")}
-                  className="rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-white hover:bg-[#303030] active:scale-95 spitifi-smooth-transition"
+                  className="rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-[#2C2C2E] active:scale-95 spitifi-smooth-transition"
                 >
                   Koleksi Kamu
                 </button>
@@ -516,7 +517,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               key={sc.id}
               type="button"
               onClick={sc.onClick}
-              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-md bg-[#232323] pr-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#2E2E2E] hover:shadow-lg"
+              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-xl bg-[#1C1C1E] border border-white/[0.06] pr-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#2C2C2E] hover:shadow-lg"
             >
               <img
                 src={sc.cover}
@@ -526,7 +527,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
                 }}
-                className="h-12 w-12 object-cover shrink-0 bg-[#282828]"
+                className="h-12 w-12 object-cover shrink-0 bg-[#2C2C2E]"
               />
               <span className="line-clamp-2 text-xs font-bold leading-tight text-white">
                 {sc.title}
@@ -553,10 +554,10 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onClick={onRefreshDynamicFeed}
                 disabled={isLoadingDynamicFeed}
                 title="Segarkan daftar lagu"
-                className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1 text-[11px] font-semibold text-neutral-200 hover:bg-[#303030] hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] border border-white/10 px-3 py-1 text-[11px] font-semibold text-neutral-200 hover:bg-[#2C2C2E] hover:text-white disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-3 w-3 ${isLoadingDynamicFeed ? "animate-spin text-[#1ED760]" : ""}`}
+                  className={`h-3 w-3 ${isLoadingDynamicFeed ? "animate-spin text-[#FA243C]" : ""}`}
                 />
                 <span>Segarkan</span>
               </button>
@@ -565,7 +566,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onPlayTrack(visibleReleaseList[0], visibleReleaseList)}
-                className="sm:hidden inline-flex items-center gap-1 rounded-full bg-[#1DB954] px-3 py-1 text-[11px] font-bold text-[#121212]"
+                className="sm:hidden inline-flex items-center gap-1 rounded-full bg-[#FA243C] px-3 py-1 text-[11px] font-bold text-white"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span>Putar</span>
@@ -575,7 +576,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={onResetHiddenTracks}
-                className="inline-flex items-center gap-1 rounded-full bg-[#242424] px-3 py-1 text-[11px] font-semibold text-neutral-300 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] border border-white/10 px-3 py-1 text-[11px] font-semibold text-neutral-300 hover:text-white"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Pulihkan ({hiddenTrackIds.size})</span>
@@ -596,8 +597,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   onClick={() => onSelectGenreFeed(tab.key)}
                   className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? "bg-[#1ED760]/20 text-[#1ED760] border border-[#1DB954]/50"
-                      : "bg-[#181818] text-neutral-300 border border-white/5 hover:bg-[#242424] hover:text-white"
+                      ? "bg-[#FA243C]/20 text-[#FA243C] border border-[#FA243C]/50"
+                      : "bg-[#1C1C1E] text-neutral-300 border border-white/10 hover:bg-[#2C2C2E] hover:text-white"
                   }`}
                 >
                   {tab.label}
@@ -610,11 +611,11 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         {(isLoadingCharts || isLoadingDynamicFeed) && visibleReleaseList.length === 0 ? (
           <div className="space-y-2">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-14 rounded-lg bg-[#181818]" />
+              <div key={i} className="h-14 rounded-lg bg-[#1C1C1E]" />
             ))}
           </div>
         ) : visibleReleaseList.length === 0 ? (
-          <div className="rounded-xl bg-[#181818] p-5 text-center">
+          <div className="rounded-xl bg-[#1C1C1E] border border-white/10 p-5 text-center">
             <p className="text-sm font-semibold text-neutral-200">
               {filter === "Lagu Offline"
                 ? "Belum ada file audio lokal di perangkat"
@@ -658,7 +659,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   type="button"
                   onClick={onLoadMoreDynamicFeed}
                   disabled={isLoadingDynamicFeed}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#242424] px-5 py-2 text-xs font-bold text-white hover:bg-[#1DB954] hover:text-[#121212] transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#1C1C1E] border border-white/10 px-5 py-2 text-xs font-bold text-white hover:bg-[#FA243C] hover:border-[#FA243C] transition-colors disabled:opacity-60"
                 >
                   {isLoadingDynamicFeed ? (
                     <>
@@ -688,7 +689,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveMoodHint(null)}
-                className="text-xs font-semibold text-[#1ED760] hover:underline"
+                className="text-xs font-semibold text-[#FA243C] hover:underline"
               >
                 Lihat Semua
               </button>

@@ -3,20 +3,20 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --aura-bg-base: #121212;
-    --aura-surface: #181818;
-    --aura-surface-hover: #282828;
-    --aura-emerald: #1db954;
-    --aura-emerald-bright: #1ed760;
+    --aura-bg-base: #000000;
+    --aura-surface: #1c1c1e;
+    --aura-surface-hover: #2c2c2e;
+    --aura-accent: #fa243c;
+    --aura-accent-bright: #ff375f;
   }
 
   html,
   body,
   #root {
     min-height: 100%;
-    background-color: #121212;
+    background-color: #000000;
     color: #ffffff;
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
   }
@@ -27,28 +27,28 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Lightweight GPU-free Elevated Surfaces (No heavy backdrop-blur on scrolling cards/lists) */
+/* Apple Music Dark Mode Surfaces */
 .aura-surface {
-  background-color: #181818;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background-color: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .aura-surface-interactive {
-  background-color: #181818;
+  background-color: #1c1c1e;
   transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .aura-surface-interactive:hover {
-  background-color: #282828;
+  background-color: #2c2c2e;
 }
 
-/* Crisp Emerald/White Range Slider */
+/* Crisp Apple Music Range Slider */
 input[type="range"].aura-range {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.22);
   outline: none;
   cursor: pointer;
 }
@@ -61,13 +61,13 @@ input[type="range"].aura-range::-webkit-slider-thumb {
   border-radius: 9999px;
   background: #ffffff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
-  transition: transform 120ms ease, background-color 120ms ease;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
 }
 
 input[type="range"].aura-range:hover::-webkit-slider-thumb,
 input[type="range"].aura-range:active::-webkit-slider-thumb {
-  transform: scale(1.2);
-  background: #1db954;
+  transform: scale(1.22);
+  background: #fa243c;
 }
 
 input[type="range"].aura-range::-moz-range-thumb {
@@ -170,13 +170,20 @@ input[type="range"].aura-range::-moz-range-thumb {
 }
 
 .spitifi-fade-in {
-  animation: spitifi-fade-up 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: spitifi-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .spitifi-smooth-transition {
   transition-property: transform, opacity, background-color, color;
   transition-duration: 280ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spitifi-stage-layer {
+  transition-property: transform, opacity;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
 
 .spitifi-lyric-line {
@@ -213,8 +220,8 @@ input[type="range"].aura-range::-moz-range-thumb {
     animation: none !important;
   }
   .spitifi-lyric-line,
-  .spitifi-smooth-transition {
+  .spitifi-smooth-transition,
+  .spitifi-stage-layer {
     transition-duration: 1ms !important;
   }
 }
-

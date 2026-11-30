@@ -44,6 +44,7 @@ export interface Track {
   addedAt: number;
   genre?: string;
   moodCategory?: OnlineGenreCategory;
+  isExplicit?: boolean;
 }
 
 export interface StoredLocalTrackRecord extends Track {
@@ -110,6 +111,7 @@ export interface ChartTrack {
   duration?: number;
   streamUrl?: string;
   youtubeId?: string;
+  isExplicit?: boolean;
 }
 
 export interface AIOnlineRecommendation {

@@ -1,6 +1,5 @@
 import React, { memo, useEffect, useState } from "react";
 import {
-  CheckCircle2,
   FileText,
   ListOrdered,
   Loader2,
@@ -8,13 +7,13 @@ import {
   PanelRight,
   Pause,
   Play,
-  Plus,
   Repeat,
   Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
   Sliders,
+  Star,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -122,13 +121,13 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
   onOpenFullTab,
 }) => {
   return (
-    <footer className="hidden lg:grid grid-cols-12 items-center gap-4 bg-black px-4 py-2.5 shrink-0">
+    <footer className="hidden lg:grid grid-cols-12 items-center gap-4 border-t border-white/10 bg-[#1C1C1E]/85 backdrop-blur-xl px-4 py-2.5 shrink-0">
       {/* Left: Cover + Title + Favorite */}
       <div className="col-span-4 flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenFullPlayer}
-          className="relative h-14 w-14 overflow-hidden rounded-lg bg-[#282828] shrink-0 group"
+          className="relative h-14 w-14 overflow-hidden rounded-lg bg-[#2C2C2E] shrink-0 group"
           aria-label="Buka Now Playing layar penuh"
         >
           <img
@@ -138,11 +137,11 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
             }}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover object-center"
           />
           {isLoading && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/55">
-              <Loader2 className="h-4 w-4 animate-spin text-[#1DB954]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#FA243C]" />
             </div>
           )}
         </button>
@@ -155,7 +154,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
           >
             {track ? track.title : "Siap Memutar Musik"}
           </button>
-          <p className="truncate text-xs text-neutral-400">
+          <p className="truncate text-xs text-[#8E8E93]">
             {track ? track.artist : "Pilih lagu di Home, Cari, atau Koleksi Kamu"}
           </p>
         </div>
@@ -167,11 +166,11 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             aria-label={isFavorite ? "Hapus dari favorit" : "Sukai lagu"}
             className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-300 hover:text-white shrink-0"
           >
-            {isFavorite ? (
-              <CheckCircle2 className="h-5 w-5 fill-[#1DB954] text-[#121212]" />
-            ) : (
-              <Plus className="h-4 w-4" />
-            )}
+            <Star
+              className={`h-5 w-5 transition-colors ${
+                isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-neutral-400"
+              }`}
+            />
           </button>
         )}
       </div>
@@ -184,7 +183,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             onClick={onToggleShuffle}
             aria-label="Acak antrean"
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              shuffle ? "text-[#1DB954]" : "text-neutral-400 hover:text-white"
+              shuffle ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
             }`}
           >
             <Shuffle className="h-4 w-4" />
@@ -203,7 +202,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? "Jeda" : "Putar"}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#121212] transition-transform hover:scale-105 active:scale-95"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition-transform hover:scale-105 active:scale-95"
           >
             {isPlaying ? (
               <Pause className="h-4.5 w-4.5 fill-current" />
@@ -226,7 +225,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             onClick={onCycleRepeat}
             aria-label={`Mode ulang: ${repeatMode}`}
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              repeatMode !== "off" ? "text-[#1DB954]" : "text-neutral-400 hover:text-white"
+              repeatMode !== "off" ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
             }`}
           >
             {repeatMode === "one" ? (
@@ -305,7 +304,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             title="Panel Now Playing"
             aria-label="Toggle Panel Now Playing"
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              rightSidebarOpen ? "text-[#1ED760]" : "text-neutral-400 hover:text-white"
+              rightSidebarOpen ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
             }`}
           >
             <PanelRight className="h-4 w-4" />

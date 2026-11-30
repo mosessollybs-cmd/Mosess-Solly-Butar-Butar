@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  CheckCircle2,
   FileText,
   ListOrdered,
   Maximize2,
-  Plus,
   Sliders,
+  Star,
   X,
 } from "lucide-react";
 import type { AudioSettings, EQPresetName, Track } from "../types/music";
@@ -157,10 +156,10 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   return (
     <aside
       aria-label="Panel Now Playing"
-      className="hidden lg:flex w-[270px] xl:w-[320px] shrink-0 flex-col rounded-xl bg-[#121212] overflow-hidden"
+      className="hidden lg:flex w-[270px] xl:w-[320px] shrink-0 flex-col rounded-2xl border border-white/[0.08] bg-[#1C1C1E]/85 backdrop-blur-xl overflow-hidden"
     >
       {/* Top Bar: Context Title + Quick Mode Switchers + Expand + Close */}
-      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-white/[0.06]">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-white/10">
         <p className="truncate text-sm font-extrabold text-white">{sourceTitle}</p>
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -168,7 +167,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             onClick={onOpenFullPlayer}
             title="Layar Penuh"
             aria-label="Perbesar Now Playing"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-[#242424] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-[#2C2C2E] hover:text-white"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -177,7 +176,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             onClick={onClose}
             title="Tutup panel kanan"
             aria-label="Tutup panel kanan"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-[#242424] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-[#2C2C2E] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -185,14 +184,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
       </div>
 
       {/* Inner Segmented Tabs: Now Playing / Equalizer / Queue */}
-      <div className="grid grid-cols-3 gap-1 px-3 py-2 border-b border-white/[0.06] bg-[#161616]">
+      <div className="grid grid-cols-3 gap-1 px-3 py-2 border-b border-white/10 bg-black/30">
         <button
           type="button"
           onClick={() => onChangeTab("now")}
           className={`rounded-md py-1.5 text-[11px] font-bold transition-colors ${
             activeTab === "now"
-              ? "bg-[#282828] text-[#1ED760]"
-              : "text-neutral-400 hover:text-white"
+              ? "bg-[#2C2C2E] text-[#FA243C]"
+              : "text-[#8E8E93] hover:text-white"
           }`}
         >
           Now Playing
@@ -202,8 +201,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
           onClick={() => onChangeTab("eq")}
           className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-bold transition-colors ${
             activeTab === "eq"
-              ? "bg-[#282828] text-[#1ED760]"
-              : "text-neutral-400 hover:text-white"
+              ? "bg-[#2C2C2E] text-[#FA243C]"
+              : "text-[#8E8E93] hover:text-white"
           }`}
         >
           <Sliders className="h-3 w-3" />
@@ -214,8 +213,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
           onClick={() => onChangeTab("queue")}
           className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-bold transition-colors ${
             activeTab === "queue"
-              ? "bg-[#282828] text-[#1ED760]"
-              : "text-neutral-400 hover:text-white"
+              ? "bg-[#2C2C2E] text-[#FA243C]"
+              : "text-[#8E8E93] hover:text-white"
           }`}
         >
           <ListOrdered className="h-3 w-3" />
@@ -244,14 +243,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             onClearQueue={onClearQueue}
           />
         ) : !track ? (
-          <div className="rounded-xl bg-[#181818] p-6 text-center space-y-2">
+          <div className="rounded-xl bg-[#2C2C2E]/60 p-6 text-center space-y-2">
             <img
               src={DEFAULT_COVER_IMAGE}
               alt="Spitifi"
               className="mx-auto h-36 w-36 rounded-xl object-cover object-center shadow-lg"
             />
             <p className="pt-2 text-sm font-bold text-white">Siap Memutar</p>
-            <p className="text-xs text-neutral-400">
+            <p className="text-xs text-[#8E8E93]">
               Pilih lagu dari beranda, pencarian, atau musik offline kamu.
             </p>
           </div>
@@ -261,7 +260,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             <button
               type="button"
               onClick={onOpenFullPlayer}
-              className="block w-full overflow-hidden rounded-xl bg-[#181818] shadow-xl group"
+              className="block w-full overflow-hidden rounded-xl bg-black shadow-xl group"
               aria-label="Buka Now Playing layar penuh"
             >
               <img
@@ -285,7 +284,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                 >
                   {track.title}
                 </button>
-                <p className="truncate text-xs font-medium text-neutral-400">
+                <p className="truncate text-xs font-medium text-[#8E8E93]">
                   {track.artist}
                 </p>
               </div>
@@ -295,7 +294,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                   onClick={() => onHideAndSkip(track.id)}
                   title="Lewati & sembunyikan"
                   aria-label="Lewati lagu"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-[#242424] hover:text-rose-300"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-[#2C2C2E] hover:text-[#FF453A]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -304,13 +303,13 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                   onClick={() => onToggleFavorite(track)}
                   title={isFavorite ? "Tersimpan di Disukai" : "Sukai lagu"}
                   aria-label={isFavorite ? "Hapus favorit" : "Sukai lagu"}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-[#242424]"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-[#2C2C2E]"
                 >
-                  {isFavorite ? (
-                    <CheckCircle2 className="h-5 w-5 fill-[#1DB954] text-[#121212]" />
-                  ) : (
-                    <Plus className="h-4.5 w-4.5" />
-                  )}
+                  <Star
+                    className={`h-5 w-5 transition-colors ${
+                      isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-neutral-400"
+                    }`}
+                  />
                 </button>
               </div>
             </div>

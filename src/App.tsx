@@ -254,7 +254,7 @@ export default function App() {
   const [showCreatePlaylistModal, setShowCreatePlaylistModal] = useState(false);
   const [sidebarPlaylistName, setSidebarPlaylistName] = useState("");
   const [sidebarPlaylistDesc, setSidebarPlaylistDesc] = useState("");
-  const [sidebarPlaylistColor, setSidebarPlaylistColor] = useState("#1E3A2F");
+  const [sidebarPlaylistColor, setSidebarPlaylistColor] = useState("#4E1B2B");
 
   const [leftSidebarExpanded, setLeftSidebarExpanded] = useState(false);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
@@ -1040,6 +1040,35 @@ export default function App() {
     setProfileDrawerOpen(false);
   }, []);
 
+  // Handle PWA Home Screen shortcut query (?shortcut=campur|favorites|search) once logged in
+  const shortcutHandledRef = useRef(false);
+  useEffect(() => {
+    if (!activeProfile || shortcutHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const shortcut = params.get("shortcut");
+    if (!shortcut) return;
+    shortcutHandledRef.current = true;
+
+    if (shortcut === "favorites") {
+      handleOpenLibraryCollection({ kind: "favorites" });
+    } else if (shortcut === "search") {
+      navigateTab("search");
+    } else if (shortcut === "campur") {
+      if (!campurMode) toggleCampurMode();
+      const mixed = INITIAL_TOP_HITS_CHART.map(curatedChartToTrack).sort(() => Math.random() - 0.5);
+      if (mixed.length > 0) {
+        void playTrack(mixed[0], mixed, { smartRadio: true });
+      }
+    }
+
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, "", cleanUrl || "/");
+    } catch {
+      // ignore history errors
+    }
+  }, [activeProfile, campurMode, handleOpenLibraryCollection, navigateTab, playTrack, toggleCampurMode]);
+
   // Permanent Auto-Login Gate: render auth screen only when no persistent session exists
   if (!activeProfile) {
     return (
@@ -1067,7 +1096,7 @@ export default function App() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#121212] text-white lg:h-screen lg:overflow-hidden lg:bg-black">
+    <div className="flex min-h-screen flex-col bg-black text-white lg:h-screen lg:overflow-hidden">
       {/* Hidden Quick File, Folder & Profile Photo Inputs */}
       <input
         ref={quickFileInputRef}
@@ -1114,23 +1143,23 @@ export default function App() {
       {/* Lightweight Toast Notification */}
       {offlineNotice && (
         <div className="pointer-events-none fixed inset-x-0 top-4 lg:top-16 z-50 flex justify-center px-4">
-          <div className="rounded-full bg-[#282828] border border-white/10 px-4 py-2 text-xs font-semibold text-white shadow-2xl">
+          <div className="rounded-full bg-[#1C1C1E]/95 backdrop-blur-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white shadow-2xl">
             {offlineNotice}
           </div>
         </div>
       )}
 
-      {/* Spotify Desktop Top Global Navigation & Instant Search Bar */}
-      <header className="hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-black px-3">
+      {/* Desktop Top Global Navigation & Instant Search Bar */}
+      <header className="hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-black px-3 border-b border-white/[0.06]">
         {/* Left: Brand + Back/Forward Arrows */}
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => navigateTab("home")}
-            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#1A1A1A] transition-colors"
+            className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#1C1C1E] transition-colors"
             title="Spitifi Home"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1DB954] text-[#121212]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FA243C] text-white">
               <Disc3 className="h-4.5 w-4.5" />
             </div>
             <span className="text-xs font-black tracking-[0.14em] text-white">
@@ -1144,7 +1173,7 @@ export default function App() {
               disabled={tabHistoryIdx <= 0}
               onClick={handleNavBack}
               aria-label="Halaman sebelumnya"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#121212] text-neutral-300 hover:text-white disabled:opacity-35"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-neutral-300 hover:text-white disabled:opacity-35"
             >
               <ChevronLeft className="h-4.5 w-4.5" />
             </button>
@@ -1153,7 +1182,7 @@ export default function App() {
               disabled={tabHistoryIdx >= tabHistory.length - 1}
               onClick={handleNavForward}
               aria-label="Halaman berikutnya"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#121212] text-neutral-300 hover:text-white disabled:opacity-35"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1E] text-neutral-300 hover:text-white disabled:opacity-35"
             >
               <ChevronRight className="h-4.5 w-4.5" />
             </button>
@@ -1169,8 +1198,8 @@ export default function App() {
             title="Home"
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
               activeTab === "home"
-                ? "bg-[#282828] text-white"
-                : "bg-[#1F1F1F] text-neutral-400 hover:text-white"
+                ? "bg-[#2C2C2E] text-[#FA243C]"
+                : "bg-[#1C1C1E] text-[#8E8E93] hover:text-white"
             }`}
           >
             <Home className="h-5 w-5" />
@@ -1183,9 +1212,9 @@ export default function App() {
               navigateTab("search");
               void handleSubmitSearch(searchQuery);
             }}
-            className="flex h-10 flex-1 items-center gap-2.5 rounded-full bg-[#1F1F1F] px-3.5 hover:bg-[#2A2A2A] focus-within:ring-2 focus-within:ring-white/80 transition-colors"
+            className="flex h-10 flex-1 items-center gap-2.5 rounded-full bg-[#1C1C1E] border border-white/10 px-3.5 hover:bg-[#2C2C2E] focus-within:ring-2 focus-within:ring-[#FA243C]/80 transition-colors"
           >
-            <Search className="h-4.5 w-4.5 text-neutral-400 shrink-0" />
+            <Search className="h-4.5 w-4.5 text-[#8E8E93] shrink-0" />
             <input
               ref={desktopSearchInputRef}
               type="text"
@@ -1196,34 +1225,34 @@ export default function App() {
                 setDesktopSearchFocused(true);
               }}
               placeholder="Apa yang ingin kamu putar?"
-              className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-neutral-400 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-[#8E8E93] focus:outline-none"
             />
             {isSearchingOnline && (
-              <Loader2 className="h-4 w-4 animate-spin text-[#1DB954] shrink-0" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#FA243C] shrink-0" />
             )}
             {searchQuery && (
               <button
                 type="button"
                 onClick={handleClearSearch}
                 aria-label="Hapus kata kunci"
-                className="flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:text-white"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-[#8E8E93] hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
-            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#8E8E93]">
               Ctrl L
             </span>
           </form>
 
-          {/* Instant Search & Recent Searches Dropdown (Matches Screenshot 818) */}
+          {/* Instant Search & Recent Searches Dropdown */}
           {desktopSearchFocused && (
             <>
               <div
                 className="fixed inset-0 z-30"
                 onClick={() => setDesktopSearchFocused(false)}
               />
-              <div className="aura-scroll absolute left-12 right-0 top-12 z-40 max-h-[420px] overflow-y-auto rounded-2xl border border-white/10 bg-[#242424] p-3 shadow-2xl space-y-2">
+              <div className="aura-scroll absolute left-12 right-0 top-12 z-40 max-h-[420px] overflow-y-auto rounded-2xl border border-white/10 bg-[#1C1C1E]/95 backdrop-blur-xl p-3 shadow-2xl space-y-2">
                 {searchQuery.trim() ? (
                   <>
                     <div className="flex items-center justify-between px-2">
@@ -1237,7 +1266,7 @@ export default function App() {
                           navigateTab("search");
                           void handleSubmitSearch(searchQuery);
                         }}
-                        className="text-[11px] font-semibold text-[#1ED760] hover:underline"
+                        className="text-[11px] font-semibold text-[#FA243C] hover:underline"
                       >
                         Lihat semua di Cari
                       </button>
@@ -1278,17 +1307,17 @@ export default function App() {
                                   onError={(e) => {
                                     (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
                                   }}
-                                  className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
+                                  className="h-10 w-10 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
                                 />
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-sm font-semibold text-white">
                                     {tr.title}
                                   </p>
-                                  <p className="truncate text-xs text-neutral-400">
+                                  <p className="truncate text-xs text-[#8E8E93]">
                                     {tr.sourceType === "local" ? "Offline" : "Lagu"} · {tr.artist}
                                   </p>
                                 </div>
-                                <Play className="h-4 w-4 text-[#1ED760] shrink-0" />
+                                <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
                               </button>
                               <button
                                 type="button"
@@ -1299,7 +1328,7 @@ export default function App() {
                                 }}
                                 aria-label="Tambahkan ke Antrean"
                                 title="Tambahkan ke Antrean"
-                                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-[#1ED760] shrink-0"
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-[#8E8E93] hover:bg-white/10 hover:text-[#FA243C] shrink-0"
                               >
                                 <ListMusic className="h-4 w-4" />
                               </button>
@@ -1313,7 +1342,7 @@ export default function App() {
                                 className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-white shrink-0"
                               >
                                 {liked ? (
-                                  <Heart className="h-4 w-4 fill-[#1DB954] text-[#1DB954]" />
+                                  <Heart className="h-4 w-4 fill-[#FA243C] text-[#FA243C]" />
                                 ) : (
                                   <Plus className="h-4 w-4" />
                                 )}
@@ -1352,7 +1381,7 @@ export default function App() {
                                   (e.currentTarget as HTMLImageElement).src =
                                     DEFAULT_COVER_IMAGE;
                                 }}
-                                className="h-10 w-10 rounded object-cover shrink-0 bg-[#181818]"
+                                className="h-10 w-10 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
                               />
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-semibold text-white">
@@ -1405,8 +1434,8 @@ export default function App() {
             title="AI Mood DJ"
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
               activeTab === "aidj"
-                ? "bg-[#1DB954] text-[#121212]"
-                : "bg-[#1F1F1F] text-white hover:bg-[#2A2A2A]"
+                ? "bg-[#FA243C] text-white"
+                : "bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]"
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -1417,9 +1446,9 @@ export default function App() {
             type="button"
             onClick={() => quickFileInputRef.current?.click()}
             title="Tambah File Audio Offline"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#1F1F1F] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2C2C2E] transition-colors"
           >
-            <Upload className="h-3.5 w-3.5 text-[#1ED760]" />
+            <Upload className="h-3.5 w-3.5 text-[#FA243C]" />
             <span>Impor Offline</span>
           </button>
 
@@ -1428,7 +1457,7 @@ export default function App() {
             onClick={() => setAccountMenuOpen((v) => !v)}
             aria-label="Menu Akun"
             title={activeProfile.username}
-            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-[#242424] hover:scale-105 hover:border-[#1DB954] transition"
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border-2 border-[#2C2C2E] hover:scale-105 hover:border-[#FA243C] transition"
           >
             <img
               src={activeProfile.avatarUrl}
@@ -1443,7 +1472,7 @@ export default function App() {
                 className="fixed inset-0 z-30"
                 onClick={() => setAccountMenuOpen(false)}
               />
-              <div className="absolute right-0 top-11 z-40 w-60 rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-2xl">
+              <div className="absolute right-0 top-11 z-40 w-60 rounded-2xl border border-white/10 bg-[#1C1C1E] p-1.5 shadow-2xl">
                 <div className="flex items-center gap-2.5 border-b border-white/10 px-3 py-2.5 mb-1">
                   <img
                     src={activeProfile.avatarUrl}
@@ -1454,7 +1483,7 @@ export default function App() {
                     <p className="truncate text-xs font-bold text-white">
                       {activeProfile.username}
                     </p>
-                    <p className="text-[11px] text-[#1ED760]">Auto-Login Aktif</p>
+                    <p className="text-[11px] text-[#FA243C]">Auto-Login Aktif</p>
                   </div>
                 </div>
 
@@ -1463,7 +1492,7 @@ export default function App() {
                   onClick={() => topAvatarFileInputRef.current?.click()}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-white hover:bg-white/10"
                 >
-                  <Camera className="h-4 w-4 text-[#1ED760]" />
+                  <Camera className="h-4 w-4 text-[#FA243C]" />
                   <span>Ganti Foto Profil (Upload)</span>
                 </button>
 
@@ -1509,10 +1538,10 @@ export default function App() {
       </header>
 
       {/* Main 3-Column Desktop Workspace (or centered Mobile Viewport) */}
-      <div className="flex flex-1 min-h-0 lg:gap-2 lg:px-2">
-        {/* Desktop Collapsible Left Library Rail (72px compact / 255px expanded matching Screenshots) */}
+      <div className="flex flex-1 min-h-0 lg:gap-2 lg:px-2 lg:pt-2">
+        {/* Desktop Collapsible Left Library Rail */}
         <aside
-          className={`hidden lg:flex shrink-0 flex-col justify-between rounded-xl bg-[#121212] p-2.5 transition-all duration-150 ${
+          className={`hidden lg:flex shrink-0 flex-col justify-between rounded-xl bg-[#1C1C1E]/85 backdrop-blur-xl border border-white/[0.08] p-2.5 transition-all duration-150 ${
             leftSidebarExpanded ? "w-[255px]" : "w-[72px]"
           }`}
         >
@@ -1528,7 +1557,7 @@ export default function App() {
                 onClick={() => setLeftSidebarExpanded((v) => !v)}
                 title={leftSidebarExpanded ? "Perkecil Sidebar" : "Perluas Koleksi Kamu"}
                 aria-label="Toggle ukuran sidebar koleksi"
-                className="flex h-10 items-center gap-2 rounded-lg px-2 text-neutral-300 hover:bg-[#1F1F1F] hover:text-white"
+                className="flex h-10 items-center gap-2 rounded-lg px-2 text-neutral-300 hover:bg-[#2C2C2E] hover:text-white"
               >
                 {leftSidebarExpanded ? (
                   <PanelLeftClose className="h-5 w-5 shrink-0" />
@@ -1545,23 +1574,23 @@ export default function App() {
                 onClick={() => setShowCreatePlaylistModal(true)}
                 title="Buat Playlist Baru"
                 aria-label="Buat Playlist Baru"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1F1F] text-neutral-200 hover:bg-[#1DB954] hover:text-[#121212] transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2C2C2E] text-neutral-200 hover:bg-[#FA243C] hover:text-white transition-colors"
               >
                 <Plus className="h-4.5 w-4.5" />
               </button>
             </div>
 
-            {/* Library Tiles: Liked Songs + Musik Offline + Playlists (ALWAYS opens Collection Detail) */}
+            {/* Library Tiles: Liked Songs + Musik Offline + Playlists */}
             <div className="space-y-1.5">
               <button
                 type="button"
                 onClick={() => handleOpenLibraryCollection({ kind: "favorites" })}
                 title="Lagu yang Disukai"
-                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#2C2C2E] ${
                   leftSidebarExpanded ? "justify-start" : "justify-center"
                 }`}
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-md bg-gradient-to-br from-[#450af5] to-[#8e8ee5] shrink-0">
+                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-gradient-to-br from-[#FA243C] to-[#9E1126] shrink-0">
                   <Heart className="h-5 w-5 fill-white text-white" />
                 </div>
                 {leftSidebarExpanded && (
@@ -1569,7 +1598,7 @@ export default function App() {
                     <p className="truncate text-xs font-bold text-white">
                       Lagu yang Disukai
                     </p>
-                    <p className="truncate text-[11px] text-neutral-400">
+                    <p className="truncate text-[11px] text-[#8E8E93]">
                       Playlist · {savedTracks.length} lagu
                     </p>
                   </div>
@@ -1580,19 +1609,19 @@ export default function App() {
                 type="button"
                 onClick={() => handleOpenLibraryCollection({ kind: "offline" })}
                 title="Musik Offline"
-                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#2C2C2E] ${
                   leftSidebarExpanded ? "justify-start" : "justify-center"
                 }`}
               >
-                <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#1DB954]/20 border border-[#1DB954]/30 shrink-0">
-                  <Library className="h-5 w-5 text-[#1ED760]" />
+                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#FA243C]/20 border border-[#FA243C]/30 shrink-0">
+                  <Library className="h-5 w-5 text-[#FA243C]" />
                 </div>
                 {leftSidebarExpanded && (
                   <div className="min-w-0 text-left">
                     <p className="truncate text-xs font-bold text-white">
                       Musik Offline
                     </p>
-                    <p className="truncate text-[11px] text-neutral-400">
+                    <p className="truncate text-[11px] text-[#8E8E93]">
                       Lokal · {localTracks.length} lagu
                     </p>
                   </div>
@@ -1610,7 +1639,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleOpenLibraryCollection({ kind: "playlist", id: pl.id })}
                     title={pl.name}
-                    className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#1F1F1F] ${
+                    className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#2C2C2E] ${
                       leftSidebarExpanded ? "justify-start" : "justify-center"
                     }`}
                   >
@@ -1620,12 +1649,12 @@ export default function App() {
                         alt={pl.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className="h-11 w-11 rounded-md object-cover shrink-0 bg-[#282828]"
+                        className="h-11 w-11 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
                       />
                     ) : (
                       <div
                         style={pl.colorHex ? { backgroundColor: pl.colorHex } : undefined}
-                        className="flex h-11 w-11 items-center justify-center rounded-md bg-[#282828] shrink-0"
+                        className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#2C2C2E] shrink-0"
                       >
                         <ListMusic className="h-5 w-5 text-white/80" />
                       </div>
@@ -1633,7 +1662,7 @@ export default function App() {
                     {leftSidebarExpanded && (
                       <div className="min-w-0 text-left">
                         <p className="truncate text-xs font-bold text-white">{pl.name}</p>
-                        <p className="truncate text-[11px] text-neutral-400">
+                        <p className="truncate text-[11px] text-[#8E8E93]">
                           Playlist · {pl.trackIds.length} lagu
                         </p>
                       </div>
@@ -1645,24 +1674,24 @@ export default function App() {
           </div>
 
           {/* Bottom Folder Import Trigger */}
-          <div className="border-t border-white/[0.08] pt-2.5 space-y-1.5">
+          <div className="border-t border-white/10 pt-2.5 space-y-1.5">
             <button
               type="button"
               onClick={() => void handleFolderPick()}
               title="Impor Folder Musik"
               aria-label="Impor Folder Musik"
-              className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-xs font-semibold text-neutral-300 hover:bg-[#1F1F1F] hover:text-white ${
+              className={`flex w-full items-center gap-2.5 rounded-lg p-2 text-xs font-semibold text-neutral-300 hover:bg-[#2C2C2E] hover:text-white ${
                 leftSidebarExpanded ? "justify-start" : "justify-center"
               }`}
             >
-              <FolderPlus className="h-5 w-5 text-[#1DB954] shrink-0" />
+              <FolderPlus className="h-5 w-5 text-[#FA243C] shrink-0" />
               {leftSidebarExpanded && <span className="truncate">Impor Folder</span>}
             </button>
           </div>
         </aside>
 
-        {/* Scrollable Center Main Stage (Native full-width on Phone, comfortable max-w-3xl on Tablet, full panel on PC) */}
-        <main className="aura-scroll flex-1 min-w-0 bg-[#121212] px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-36 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
+        {/* Scrollable Center Main Stage */}
+        <main className="aura-scroll flex-1 min-w-0 bg-black px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-40 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
           <div className="mx-auto w-full md:max-w-3xl lg:max-w-none">
             {activeMixPlaylist ? (
               <PlaylistDetailView
@@ -1863,7 +1892,7 @@ export default function App() {
         }}
       />
 
-      {/* Mobile Floating Adaptive Mini-Player + 4-Tab Bottom Navigation */}
+      {/* Mobile Floating Pill Mini-Player + Translucent Bottom Navigation */}
       <MobileBottomNav
         activeTab={activeTab}
         onSelectTab={navigateTab}
@@ -1873,6 +1902,7 @@ export default function App() {
         isLoading={isLoadingTrack}
         isFavorite={isCurrentFavorite}
         onTogglePlay={handleTogglePlayPause}
+        onNext={nextTrack}
         onToggleFavorite={handleToggleFavorite}
         onOpenFullPlayer={handleOpenFullPlayer}
       />
@@ -1968,7 +1998,7 @@ export default function App() {
               setSidebarPlaylistDesc("");
               setShowCreatePlaylistModal(false);
             }}
-            className="spitifi-fade-in w-full max-w-sm rounded-2xl border border-white/10 bg-[#181818] p-5 text-white shadow-2xl space-y-4"
+            className="spitifi-fade-in w-full max-w-sm rounded-2xl border border-white/10 bg-[#1C1C1E] p-5 text-white shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold">Buat Playlist Baru</h3>
@@ -1976,7 +2006,7 @@ export default function App() {
                 type="button"
                 onClick={() => setShowCreatePlaylistModal(false)}
                 aria-label="Tutup"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#8E8E93] hover:bg-white/10 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1994,7 +2024,7 @@ export default function App() {
                   value={sidebarPlaylistName}
                   onChange={(e) => setSidebarPlaylistName(e.target.value)}
                   placeholder="Misal: House Night, Malam Santai..."
-                  className="w-full rounded-lg border border-white/10 bg-[#121212] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                  className="w-full rounded-lg border border-white/10 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:border-[#FA243C] focus:outline-none"
                 />
               </div>
 
@@ -2007,7 +2037,7 @@ export default function App() {
                   value={sidebarPlaylistDesc}
                   onChange={(e) => setSidebarPlaylistDesc(e.target.value)}
                   placeholder="Kumpulan lagu favoritku..."
-                  className="w-full rounded-lg border border-white/10 bg-[#121212] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-[#1DB954] focus:outline-none"
+                  className="w-full rounded-lg border border-white/10 bg-black px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-[#FA243C] focus:outline-none"
                 />
               </div>
 
@@ -2016,7 +2046,7 @@ export default function App() {
                   Warna Sampul
                 </span>
                 <div className="flex items-center gap-2">
-                  {["#1E3A2F", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
+                  {["#4E1B2B", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
                     <button
                       key={hex}
                       type="button"
@@ -2045,7 +2075,7 @@ export default function App() {
               <button
                 type="submit"
                 disabled={!sidebarPlaylistName.trim()}
-                className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-bold text-[#121212] hover:bg-[#1ED760] disabled:opacity-50"
+                className="rounded-full bg-[#FA243C] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF375F] disabled:opacity-50"
               >
                 Simpan Playlist
               </button>

@@ -49,15 +49,15 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
   const isSaved = playlists.some((p) => p.savedMixId === mix.id);
   const totalSec = mix.tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
   const totalMin = Math.max(1, Math.round(totalSec / 60));
-  const bgAccent = mix.colorHex || "#1E3A2F";
+  const bgAccent = mix.colorHex || "#4E1B2B";
 
   return (
     <div className="spitifi-fade-in space-y-5 pb-8">
       <div
         style={{
-          background: `linear-gradient(180deg, ${bgAccent} 0%, #181818 78%, #121212 100%)`,
+          background: `linear-gradient(180deg, ${bgAccent} 0%, #1C1C1E 78%, #000000 100%)`,
         }}
-        className="rounded-xl p-4 sm:p-6 space-y-5 border border-white/[0.06]"
+        className="rounded-2xl p-4 sm:p-6 space-y-5 border border-white/10"
       >
         <button
           type="button"
@@ -88,7 +88,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
           </div>
 
           <div className="min-w-0 flex-1 space-y-2">
-            <span className="inline-block rounded-md bg-black/35 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#1ED760]">
+            <span className="inline-block rounded-md bg-black/40 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#FA243C]">
               {mix.badgeLabel || "Playlist"}
             </span>
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white break-words">
@@ -104,7 +104,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
               <span aria-hidden="true">·</span>
               <span>{mix.tracks.length} lagu resmi</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono-tabular text-neutral-400">{totalMin} mnt</span>
+              <span className="font-mono-tabular text-[#8E8E93]">{totalMin} mnt</span>
             </div>
           </div>
         </div>
@@ -116,7 +116,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
               <button
                 type="button"
                 onClick={() => onPlayTrack(mix.tracks[0], mix.tracks)}
-                className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs sm:text-sm font-extrabold text-[#121212] shadow-xl hover:scale-[1.03] hover:bg-[#1ED760] active:scale-95 transition-transform"
+                className="inline-flex items-center gap-2 rounded-full bg-[#FA243C] px-5 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-xl hover:scale-[1.03] hover:bg-[#FF375F] active:scale-95 transition-transform"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>Putar Semua</span>
@@ -125,9 +125,9 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
               <button
                 type="button"
                 onClick={() => onShufflePlay(mix.tracks)}
-                className="inline-flex items-center gap-2 rounded-full bg-[#242424] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#303030] transition-colors"
+                className="inline-flex items-center gap-2 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-[#2C2C2E] transition-colors"
               >
-                <Shuffle className="h-4 w-4 text-[#1ED760]" />
+                <Shuffle className="h-4 w-4 text-[#FA243C]" />
                 <span>Acak</span>
               </button>
             </>
@@ -138,8 +138,8 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
             onClick={() => onToggleSaveMix(mix)}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition-colors ${
               isSaved
-                ? "bg-[#1DB954]/20 text-[#1ED760] border border-[#1DB954]/50 hover:bg-[#1DB954]/30"
-                : "bg-black/35 text-white border border-white/15 hover:bg-white/10"
+                ? "bg-[#FA243C]/20 text-[#FA243C] border border-[#FA243C]/50 hover:bg-[#FA243C]/30"
+                : "bg-black/40 text-white border border-white/15 hover:bg-white/10"
             }`}
           >
             {isSaved ? (
@@ -159,7 +159,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
 
       {/* Track List */}
       {mix.tracks.length === 0 ? (
-        <div className="rounded-xl bg-[#181818] p-8 text-center">
+        <div className="rounded-xl bg-[#1C1C1E] border border-white/10 p-8 text-center">
           <p className="text-sm font-semibold text-neutral-200">
             Belum ada lagu dalam playlist ini
           </p>

@@ -11,6 +11,7 @@ export interface CuratedHitSeed {
   duration: number;
   coverUrl?: string;
   youtubeId?: string;
+  isExplicit?: boolean;
 }
 
 const ANGEL_EP_ART =
@@ -732,8 +733,41 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     regionTag: "Global",
     moodCategory: "R&B & Chill",
     duration: 249,
+    isExplicit: true,
+  },
+  {
+    title: "Do I Wanna Know?",
+    artist: "Arctic Monkeys",
+    album: "AM",
+    genre: "Indie Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 272,
+  },
+  {
+    title: "505",
+    artist: "Arctic Monkeys",
+    album: "Favourite Worst Nightmare",
+    genre: "Indie Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 253,
+  },
+  {
+    title: "I Wanna Be Yours",
+    artist: "Arctic Monkeys",
+    album: "AM",
+    genre: "Indie Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 184,
   },
 ];
+
+const EXPLICIT_TRACK_PATTERN = /travis scott|a\$ap rocky|kendrick lamar|sza|frank ocean|drake|starboy|the hills|gerxmvp|say3am/i;
 
 export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.map(
   (seed, idx) => ({
@@ -749,5 +783,6 @@ export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.ma
     moodCategory: seed.moodCategory,
     duration: seed.duration,
     youtubeId: seed.youtubeId,
+    isExplicit: seed.isExplicit ?? EXPLICIT_TRACK_PATTERN.test(`${seed.title} ${seed.artist}`),
   })
 );

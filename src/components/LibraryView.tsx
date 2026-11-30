@@ -170,7 +170,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
     let tracks: Track[] = [];
     let isPlaylistId: string | undefined;
     let isOfflineCollection = false;
-    let headerGradient = "from-[#323232] via-[#1C1C1C] to-[#121212]";
+    let headerGradient = "from-[#2C2C2E] via-[#1C1C1E] to-black";
     let coverArt: string | null = null;
     let badgeLabel = "Playlist";
 
@@ -178,14 +178,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
       title = "Lagu yang Disukai";
       subtitle = `${profile.username} · ${savedTracks.length} lagu`;
       tracks = savedTracks;
-      headerGradient = "from-[#5038A0] via-[#2B1E58] to-[#121212]";
+      headerGradient = "from-[#5A1220] via-[#1C1C1E] to-black";
     } else if (activeCollection.kind === "offline") {
       title = "File Musik Offline";
       subtitle = `${profile.username} · ${localTracks.length} lagu tersimpan di perangkat`;
       tracks = localTracks;
       isOfflineCollection = true;
       badgeLabel = "Penyimpanan Lokal";
-      headerGradient = "from-[#165B33] via-[#113521] to-[#121212]";
+      headerGradient = "from-[#3A141E] via-[#1C1C1E] to-black";
     } else if (activeCollection.kind === "playlist") {
       const pl = playlists.find((p) => p.id === activeCollection.id);
       title = pl?.name || "Playlist";
@@ -238,22 +238,22 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6">
             {activeCollection.kind === "favorites" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-lg bg-gradient-to-br from-[#450af5] to-[#8e8ee5] shadow-2xl shrink-0">
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-gradient-to-br from-[#FA243C] to-[#9E1126] shadow-2xl shrink-0">
                 <Heart className="h-14 w-14 fill-white text-white" />
               </div>
             ) : activeCollection.kind === "offline" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-lg bg-[#1DB954]/20 border border-[#1DB954]/40 shadow-2xl shrink-0">
-                <Library className="h-14 w-14 text-[#1ED760]" />
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#FA243C]/20 border border-[#FA243C]/40 shadow-2xl shrink-0">
+                <Library className="h-14 w-14 text-[#FA243C]" />
               </div>
             ) : coverArt ? (
               <img
                 src={coverArt}
                 alt={title}
                 referrerPolicy="no-referrer"
-                className="h-32 w-32 sm:h-40 sm:w-40 rounded-lg object-cover shadow-2xl shrink-0 bg-[#282828]"
+                className="h-32 w-32 sm:h-40 sm:w-40 rounded-xl object-cover shadow-2xl shrink-0 bg-[#2C2C2E]"
               />
             ) : (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-lg bg-[#282828] shadow-2xl shrink-0">
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#2C2C2E] shadow-2xl shrink-0">
                 <ListMusic className="h-14 w-14 text-neutral-400" />
               </div>
             )}
@@ -288,7 +288,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                   type="button"
                   onClick={() => onPlayTrack(tracks[0], tracks)}
                   aria-label="Putar semua"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-extrabold text-[#121212] shadow-xl hover:scale-105 hover:bg-[#1ED760] active:scale-95 transition-transform"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#FA243C] px-5 py-2.5 text-xs font-extrabold text-white shadow-xl hover:scale-105 hover:bg-[#FF375F] active:scale-95 transition-transform"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Putar Semua</span>
@@ -296,9 +296,9 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onShufflePlay(tracks)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#303030]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-[#2C2C2E]"
                 >
-                  <Shuffle className="h-4 w-4 text-[#1ED760]" />
+                  <Shuffle className="h-4 w-4 text-[#FA243C]" />
                   <span>Acak</span>
                 </button>
               </>
@@ -309,17 +309,17 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-white hover:bg-[#303030]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-[#2C2C2E]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#1ED760]" />
+                  <Upload className="h-3.5 w-3.5 text-[#FA243C]" />
                   <span>+ Tambah File</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleFolderPick()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 text-xs font-semibold text-white hover:bg-[#303030]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-[#2C2C2E]"
                 >
-                  <FolderPlus className="h-3.5 w-3.5 text-[#1DB954]" />
+                  <FolderPlus className="h-3.5 w-3.5 text-[#FA243C]" />
                   <span>Impor Folder</span>
                 </button>
               </>
@@ -351,10 +351,10 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         />
 
         {tracks.length === 0 ? (
-          <div className="rounded-xl bg-[#181818] p-8 text-center">
+          <div className="rounded-xl bg-[#1C1C1E] border border-white/10 p-8 text-center">
             <p className="text-sm font-semibold text-neutral-200">Koleksi ini masih kosong</p>
-            <p className="mt-1 text-xs text-neutral-400">
-              Tambahkan lagu dari menu opsi (⋮) pada lagu mana pun.
+            <p className="mt-1 text-xs text-[#8E8E93]">
+              Tambahkan lagu dari menu opsi (•••) pada lagu mana pun.
             </p>
           </div>
         ) : (
@@ -437,231 +437,231 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setShowInlineSearch((v) => !v);
-              setSearchText("");
-            }}
-            aria-label="Cari di koleksi"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-200 hover:bg-[#242424]"
-          >
-            <Search className="h-5 w-5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowAddMenu((v) => !v)}
-            aria-label="Buat playlist atau tambah file offline"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-white hover:bg-[#242424]"
-          >
-            <Plus className="h-6 w-6" />
-          </button>
-        </div>
-
-        {showAddMenu && (
-          <>
-            <div className="fixed inset-0 z-30" onClick={() => setShowAddMenu(false)} />
-            <div className="absolute right-0 top-12 z-40 w-60 rounded-xl border border-white/10 bg-[#282828] p-1.5 shadow-2xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  setShowCreateModal(true);
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
-              >
-                <ListMusic className="h-4 w-4 text-[#1DB954]" />
-                <span>Buat Playlist Baru</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  fileInputRef.current?.click();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
-              >
-                <Upload className="h-4 w-4 text-[#1DB954]" />
-                <span>Tambah File Audio Offline</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  void handleFolderPick();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
-              >
-                <FolderPlus className="h-4 w-4 text-[#1DB954]" />
-                <span>Impor Satu Folder Musik</span>
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-
-      {importProgress && (
-        <p className="rounded-lg bg-[#1DB954]/15 px-3.5 py-2 text-xs font-medium text-[#1ED760]">
-          Mengimpor {importProgress.current}/{importProgress.total}: {importProgress.fileName}
-        </p>
-      )}
-
-      {showInlineSearch && (
-        <div className="flex items-center gap-2 rounded-lg bg-[#242424] px-3 py-2">
-          <Search className="h-4 w-4 text-neutral-400" />
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Filter playlist, album, artis, atau lagu offline..."
-            className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-neutral-500 focus:outline-none"
-          />
-          {searchText && (
-            <button type="button" onClick={() => setSearchText("")}>
-              <X className="h-4 w-4 text-neutral-400" />
+            <button
+              type="button"
+              onClick={() => {
+                setShowInlineSearch((v) => !v);
+                setSearchText("");
+              }}
+              aria-label="Cari di koleksi"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-200 hover:bg-[#1C1C1E]"
+            >
+              <Search className="h-5 w-5" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAddMenu((v) => !v)}
+              aria-label="Buat playlist atau tambah file offline"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#FA243C] hover:bg-[#1C1C1E]"
+            >
+              <Plus className="h-6 w-6" />
+            </button>
+          </div>
+
+          {showAddMenu && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setShowAddMenu(false)} />
+              <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-white/10 bg-[#1C1C1E] p-1.5 shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    setShowCreateModal(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <ListMusic className="h-4 w-4 text-[#FA243C]" />
+                  <span>Buat Playlist Baru</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <Upload className="h-4 w-4 text-[#FA243C]" />
+                  <span>Tambah File Audio Offline</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    void handleFolderPick();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  <FolderPlus className="h-4 w-4 text-[#FA243C]" />
+                  <span>Impor Satu Folder Musik</span>
+                </button>
+              </div>
+            </>
           )}
         </div>
-      )}
 
-      {/* Create Playlist Modal */}
-      {showCreateModal && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!newPlaylistName.trim()) return;
-            onCreatePlaylist({
-              name: newPlaylistName.trim(),
-              description: newPlaylistDesc.trim() || undefined,
-              colorHex: newPlaylistColor,
-            });
-            setNewPlaylistName("");
-            setNewPlaylistDesc("");
-            setShowCreateModal(false);
-          }}
-          className="spitifi-fade-in rounded-xl border border-white/10 bg-[#222222] p-4 space-y-3"
-        >
-          <p className="text-sm font-bold text-white">Buat Playlist Baru</p>
-          <input
-            type="text"
-            autoFocus
-            required
-            value={newPlaylistName}
-            onChange={(e) => setNewPlaylistName(e.target.value)}
-            placeholder="Nama playlist (misal: Malam Santai, House Club)..."
-            className="w-full rounded-lg bg-[#121212] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#1DB954]"
-          />
-          <input
-            type="text"
-            value={newPlaylistDesc}
-            onChange={(e) => setNewPlaylistDesc(e.target.value)}
-            placeholder="Deskripsi singkat (opsional)..."
-            className="w-full rounded-lg bg-[#121212] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#1DB954]"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {["#1E3A2F", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => setNewPlaylistColor(hex)}
-                  style={{ backgroundColor: hex }}
-                  aria-label={`Pilih warna ${hex}`}
-                  className={`h-6 w-6 rounded-full border-2 transition ${
-                    newPlaylistColor === hex ? "border-white scale-110" : "border-transparent"
-                  }`}
-                />
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="rounded-full px-4 py-1.5 text-xs font-semibold text-neutral-300 hover:text-white"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760]"
-              >
-                Buat
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {/* Filter Pills */}
-      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
-        {filter !== "Semua" && (
-          <button
-            type="button"
-            onClick={() => setFilter("Semua")}
-            aria-label="Reset filter"
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#242424] text-neutral-200 hover:bg-[#303030] shrink-0"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+        {importProgress && (
+          <p className="rounded-lg bg-[#FA243C]/15 px-3.5 py-2 text-xs font-medium text-[#FA243C]">
+            Mengimpor {importProgress.current}/{importProgress.total}: {importProgress.fileName}
+          </p>
         )}
-        {FILTERS.map((f) => {
-          const active = filter === f;
-          return (
+
+        {showInlineSearch && (
+          <div className="flex items-center gap-2 rounded-xl bg-[#1C1C1E] border border-white/10 px-3 py-2">
+            <Search className="h-4 w-4 text-[#8E8E93]" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Filter playlist, album, artis, atau lagu offline..."
+              className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-[#8E8E93] focus:outline-none"
+            />
+            {searchText && (
+              <button type="button" onClick={() => setSearchText("")}>
+                <X className="h-4 w-4 text-[#8E8E93]" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Create Playlist Modal */}
+        {showCreateModal && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newPlaylistName.trim()) return;
+              onCreatePlaylist({
+                name: newPlaylistName.trim(),
+                description: newPlaylistDesc.trim() || undefined,
+                colorHex: newPlaylistColor,
+              });
+              setNewPlaylistName("");
+              setNewPlaylistDesc("");
+              setShowCreateModal(false);
+            }}
+            className="spitifi-fade-in rounded-2xl border border-white/10 bg-[#1C1C1E] p-4 space-y-3"
+          >
+            <p className="text-sm font-bold text-white">Buat Playlist Baru</p>
+            <input
+              type="text"
+              autoFocus
+              required
+              value={newPlaylistName}
+              onChange={(e) => setNewPlaylistName(e.target.value)}
+              placeholder="Nama playlist (misal: Malam Santai, House Club)..."
+              className="w-full rounded-lg bg-black border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FA243C]"
+            />
+            <input
+              type="text"
+              value={newPlaylistDesc}
+              onChange={(e) => setNewPlaylistDesc(e.target.value)}
+              placeholder="Deskripsi singkat (opsional)..."
+              className="w-full rounded-lg bg-black border border-white/10 px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FA243C]"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {["#4E1B2B", "#1E3264", "#5038A0", "#7A1F4B", "#0D7377"].map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setNewPlaylistColor(hex)}
+                    style={{ backgroundColor: hex }}
+                    aria-label={`Pilih warna ${hex}`}
+                    className={`h-6 w-6 rounded-full border-2 transition ${
+                      newPlaylistColor === hex ? "border-white scale-110" : "border-transparent"
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="rounded-full px-4 py-1.5 text-xs font-semibold text-neutral-300 hover:text-white"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#FA243C] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#FF375F]"
+                >
+                  Buat
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* Filter Pills */}
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+          {filter !== "Semua" && (
             <button
-              key={f}
               type="button"
-              onClick={() => setFilter(active ? "Semua" : f)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                active
-                  ? "bg-[#1DB954] text-[#121212]"
-                  : "bg-[#242424] text-white hover:bg-[#303030]"
-              }`}
+              onClick={() => setFilter("Semua")}
+              aria-label="Reset filter"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1C1E] text-neutral-200 hover:bg-[#2C2C2E] shrink-0"
             >
-              {f}
+              <X className="h-3.5 w-3.5" />
             </button>
-          );
-        })}
-      </div>
+          )}
+          {FILTERS.map((f) => {
+            const active = filter === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(active ? "Semua" : f)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? "bg-[#FA243C] text-white"
+                    : "bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]"
+                }`}
+              >
+                {f}
+              </button>
+            );
+          })}
+        </div>
 
       {/* Vertical Collection List (56x56px Cover + Title + Type · Creator) */}
       <div className="space-y-1.5">
         {(filter === "Semua" || filter === "Playlist") &&
           (!q || "lagu yang disukai".includes(q)) && (
-            <button
-              type="button"
-              onClick={() => setActiveCollection({ kind: "favorites" })}
-              className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#1F1F1F]"
-            >
-              <div className="flex h-14 w-14 items-center justify-center rounded-md bg-gradient-to-br from-[#450af5] to-[#1DB954] shrink-0">
-                <Heart className="h-6 w-6 fill-white text-white" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-white">Lagu yang Disukai</p>
-                <p className="truncate text-xs text-neutral-400">
-                  Playlist · {savedTracks.length} lagu · {profile.username}
-                </p>
-              </div>
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={() => setActiveCollection({ kind: "favorites" })}
+                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#1C1C1E]"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#FA243C] to-[#9E1126] shrink-0">
+                  <Heart className="h-6 w-6 fill-white text-white" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-white">Lagu yang Disukai</p>
+                  <p className="truncate text-xs text-[#8E8E93]">
+                    Playlist · {savedTracks.length} lagu · {profile.username}
+                  </p>
+                </div>
+              </button>
+            )}
 
-        {(filter === "Semua" || filter === "File Offline") &&
-          (!q || "file musik offline".includes(q)) && (
-            <button
-              type="button"
-              onClick={() => setActiveCollection({ kind: "offline" })}
-              className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#1F1F1F]"
-            >
-              <div className="flex h-14 w-14 items-center justify-center rounded-md bg-[#1DB954]/20 border border-[#1DB954]/30 shrink-0">
-                <Library className="h-6 w-6 text-[#1ED760]" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-white">File Musik Offline</p>
-                <p className="truncate text-xs text-neutral-400">
-                  Penyimpanan Lokal · {localTracks.length} lagu
-                </p>
-              </div>
-            </button>
+          {(filter === "Semua" || filter === "File Offline") &&
+            (!q || "file musik offline".includes(q)) && (
+              <button
+                type="button"
+                onClick={() => setActiveCollection({ kind: "offline" })}
+                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#1C1C1E]"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-[#FA243C]/20 border border-[#FA243C]/30 shrink-0">
+                  <Library className="h-6 w-6 text-[#FA243C]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-white">File Musik Offline</p>
+                  <p className="truncate text-xs text-[#8E8E93]">
+                    Penyimpanan Lokal · {localTracks.length} lagu
+                  </p>
+                </div>
+              </button>
           )}
 
         {(filter === "Semua" || filter === "Playlist") &&
