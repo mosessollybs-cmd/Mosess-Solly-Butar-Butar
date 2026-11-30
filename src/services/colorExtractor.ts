@@ -131,7 +131,7 @@ export async function extractAmbientPalette(
   imageSrc: string,
   fallbackSeed = ""
 ): Promise<AmbientPalette> {
-  const fallback = deterministicFallbackPalette(fallbackSeed || imageSrc || "spitifi");
+  const fallback = deterministicFallbackPalette(fallbackSeed || imageSrc || "sonus");
   if (!imageSrc) return fallback;
 
   return new Promise((resolve) => {

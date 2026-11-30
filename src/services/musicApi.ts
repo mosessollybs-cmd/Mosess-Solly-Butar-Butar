@@ -150,11 +150,15 @@ function getAudiusArtworkHD(artwork?: AudiusTrackItem["artwork"]): string {
 }
 
 const JUNK_SPAM_PATTERN =
-  /free\s*download|unofficial(?:\s*song|\s*audio|\s*release)?|unfinished(?:\s*song|\s*demo)?|unreleased\s*(?:snippet|leak|version)|leaked\s*(?:song|audio)|full\s*leak|\bisrc\b|\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b|no\s*copyright|royalty\s*free|ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin|bass|flute)\s*cover|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg\s*remix|reupload|how\s*to\s*play|song\s*reaction|music\s*tutorial|\b(?:mp3|wav|flac)\s*download\b|test\s*track\s*\d*/i;
+  /free\s*download|unofficial(?:\s*song|\s*audio|\s*release)?|unfinished(?:\s*song|\s*demo)?|unreleased\s*(?:snippet|leak|version)|leaked\s*(?:song|audio)|full\s*leak|\bisrc\b|\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b|no\s*copyright|royalty\s*free|ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup|nightcore|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin|bass|flute)\s*cover|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg|rework|re-?edit|vip\s*mix|club\s*mix|dj\s*mix|reupload|how\s*to\s*play|song\s*reaction|music\s*tutorial|\b(?:mp3|wav|flac)\s*download\b|test\s*track\s*\d*/i;
+
+const UNOFFICIAL_FLIP_REMIX_PATTERN =
+  /\b(flip|re[-\s]?flex|reflex|remix|remixed|bootleg|rework|mashup|re-?edit|vip\s*mix|club\s*mix|extended\s*mix|dj\s*mix|dj\s*edit|fan\s*edit)\b/i;
 
 export function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boolean {
   const rawCombined = `${title} ${uploader}`;
   const combined = rawCombined.toLowerCase();
+  const titleLower = title.toLowerCase();
   const q = rawQuery.toLowerCase();
 
   // Always reject obvious ISRC dumps, "Free Download", "Unofficial", "Unfinished", type beats, etc.
@@ -168,18 +172,50 @@ export function isCleanMusicResult(title: string, uploader: string, rawQuery = "
     if (!allowExplicitSpamSearch) return false;
   }
 
-  // Whitelist legitimate GERXMVP / SAY3AM studio releases (including official SPED UP / SLOWED)
-  if (/gerxmvp|say3am/.test(combined)) return true;
+  // Strictly block flip / re-flex / reflex / bootleg / rework / mashup / unofficial remixes & edits
+  // unless user explicitly typed that modifier in their search query
+  if (UNOFFICIAL_FLIP_REMIX_PATTERN.test(combined)) {
+    const matched = combined.match(UNOFFICIAL_FLIP_REMIX_PATTERN)?.[1]?.toLowerCase() || "";
+    const normalizedMod = matched.replace(/[\s-]+/g, "");
+    const normalizedQuery = q.replace(/[\s-]+/g, "");
+    const userRequestedModifier =
+      (matched && q.includes(matched)) ||
+      (normalizedMod && normalizedQuery.includes(normalizedMod));
+    if (!userRequestedModifier) return false;
+  }
+
+  // Block generic "(edit)" / "[edit]" / "edit" unofficial uploads while permitting official "(Radio Edit)"
+  if (
+    /\bedit\b/i.test(titleLower) &&
+    !/\bradio\s*edit\b/i.test(titleLower) &&
+    !/\bedit\b/i.test(q)
+  ) {
+    return false;
+  }
+
+  // Allow official GERXMVP / SAY3AM studio tracks (including their official SPED UP / SLOWED releases)
+  // AFTER all flip / remix / re-flex / unofficial checks above have passed
+  if (/gerxmvp|say3am/.test(combined)) {
+    if (
+      /mashup|bootleg|rework|flip|re[-\s]?flex|reflex|remix|cover|karaoke|type\s*beat|tribute/i.test(
+        combined
+      ) &&
+      !/remix/.test(q)
+    ) {
+      return false;
+    }
+    return true;
+  }
 
   const allowNoise = /karaoke|instrumental|8d|ringtone|ai cover|nightcore/.test(q);
   if (!allowNoise && JUNK_SPAM_PATTERN.test(combined)) {
     return false;
   }
 
-  // Block unofficial slowed + reverb uploads unless user explicitly asked for slowed/reverb
+  // Block unofficial slowed + reverb / sped up uploads unless user explicitly asked
   if (
-    !/slowed|reverb/.test(q) &&
-    /slowed\s*(\+|&|and|n)\s*reverb/i.test(combined)
+    !/slowed|reverb|sped/.test(q) &&
+    (/slowed\s*(\+|&|and|n)\s*reverb/i.test(combined) || /\bsped\s*up\b/i.test(titleLower))
   ) {
     return false;
   }
@@ -282,6 +318,13 @@ function hasVersionMismatch(candidateTitle: string, targetTitle: string): boolea
   const cand = candidateTitle.toLowerCase();
   const targ = targetTitle.toLowerCase();
   const modifiers = [
+    "flip",
+    "re-flex",
+    "reflex",
+    "bootleg",
+    "rework",
+    "mashup",
+    "vip",
     "sped up",
     "slowed",
     "remix",
@@ -300,6 +343,7 @@ function hasVersionMismatch(candidateTitle: string, targetTitle: string): boolea
       return true;
     }
   }
+  if (/\bedit\b/i.test(cand) && !/\bedit\b/i.test(targ)) return true;
   if (targ.includes("sped up") && !cand.includes("sped up")) return true;
   if (targ.includes("slowed") && !cand.includes("slowed")) return true;
   return false;
@@ -386,7 +430,7 @@ function mapAudiusTrack(
     duration: Math.round(dur),
     format: "MP3 FULL",
     coverUrl: getAudiusArtworkHD(item.artwork),
-    streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=Spitifi`,
+    streamUrl: `${host}/v1/tracks/${encodeURIComponent(item.id)}/stream?app_name=Sonus`,
     sourceType: "stream",
     searchQuery: `${cleaned.title} ${cleaned.artist}`,
     downloadable: true,
@@ -758,6 +802,10 @@ function scoreRelevance(track: Track, query: string): number {
   if (/gerxmvp/i.test(`${track.title} ${track.artist}`) && /angel|gerxmvp/i.test(q)) {
     score += 40;
   }
+  // Prefer official catalog releases over random user uploads
+  if (track.id.startsWith("tophit_") || track.id.startsWith("itunes_")) {
+    score += 28;
+  }
   if (track.streamUrl) score += 10;
   if (track.youtubeId) score += 8;
   return score;
@@ -785,7 +833,7 @@ export async function searchFullTracks(
     fetchAudiusJson(
       `/v1/tracks/search?query=${encodeURIComponent(
         clean
-      )}&app_name=Spitifi&limit=50&offset=${page * 25}`,
+      )}&app_name=Sonus&limit=50&offset=${page * 25}`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
     searchItunesCatalogMetadata(clean, 50, offset, signal).catch(() => [] as Track[]),
@@ -836,7 +884,7 @@ export async function resolveFullTrackStream(
   // 1. Check Audius only when candidate strictly matches BOTH original Title & Artist & Duration
   if (!isSpecialYouTubeArtist) {
     const audiusResp = await fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent(baseQuery)}&app_name=Spitifi&limit=10`,
+      `/v1/tracks/search?query=${encodeURIComponent(baseQuery)}&app_name=Sonus&limit=10`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }));
 
@@ -1091,12 +1139,12 @@ export async function discoverDynamicFeed(
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           qPrimary
-        )}&app_name=Spitifi&limit=25&offset=${page * 15}`,
+        )}&app_name=Sonus&limit=25&offset=${page * 15}`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       feedKey === "all" || feedKey === "phonk-electronic" || feedKey === "house-music"
         ? fetchAudiusJson(
-            `/v1/tracks/trending?app_name=Spitifi&limit=20&offset=${page * 15}`,
+            `/v1/tracks/trending?app_name=Sonus&limit=20&offset=${page * 15}`,
             signal
           ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
         : Promise.resolve({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }),
@@ -1168,7 +1216,7 @@ export async function fetchAngelAndTrendingShowcase(
   const [angelItunes, angelPiped, globalRes] = await Promise.all([
     searchItunesCatalogMetadata("GERXMVP", 20, 0, signal).catch(() => [] as Track[]),
     searchPipedMusicFallback("GERXMVP ANGEL", 10, signal).catch(() => [] as Track[]),
-    fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=16`, signal).catch(
+    fetchAudiusJson(`/v1/tracks/trending?app_name=Sonus&limit=16`, signal).catch(
       () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
     ),
   ]);
@@ -1197,25 +1245,25 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
 
   const [trendingRes, indoRes1, indoRes2, globalRes, ...artEnrichments] =
     await Promise.all([
-      fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=25`, signal).catch(
+      fetchAudiusJson(`/v1/tracks/trending?app_name=Sonus&limit=25`, signal).catch(
         () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
       ),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "Pamungkas"
-        )}&app_name=Spitifi&limit=8`,
+        )}&app_name=Sonus&limit=8`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "Tulus Hindia"
-        )}&app_name=Spitifi&limit=10`,
+        )}&app_name=Sonus&limit=10`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       fetchAudiusJson(
         `/v1/tracks/search?query=${encodeURIComponent(
           "The Weeknd Bruno Mars"
-        )}&app_name=Spitifi&limit=10`,
+        )}&app_name=Sonus&limit=10`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
       ...seedsToEnrich.map(({ seed }) =>
@@ -1380,12 +1428,12 @@ export async function fetchSmartRadioTracks(
   const shuffledSeeds = [...pool].sort(() => Math.random() - 0.5).slice(0, campurMode ? 4 : 3);
 
   const [trendingRes, ...seedResults] = await Promise.all([
-    fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=18`, signal).catch(
+    fetchAudiusJson(`/v1/tracks/trending?app_name=Sonus&limit=18`, signal).catch(
       () => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })
     ),
     ...shuffledSeeds.map((q) =>
       fetchAudiusJson(
-        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=Spitifi&limit=8`,
+        `/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=Sonus&limit=8`,
         signal
       ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }))
     ),
@@ -1470,7 +1518,7 @@ export function buildSearchMixPlaylists(
       coverUrl:
         artistTracks.find((t) => t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)?.coverUrl ||
         DEFAULT_COVER_IMAGE,
-      creator: "Spitifi Editorial",
+      creator: "Sonus Editorial",
       badgeLabel: "Playlist Artis",
       colorHex: "#1E3A2F",
       tracks: artistTracks,
@@ -1494,7 +1542,7 @@ export function buildSearchMixPlaylists(
           ?.coverUrl ||
         essentialsTracks[0]?.coverUrl ||
         DEFAULT_COVER_IMAGE,
-      creator: "Spitifi Kurasi",
+      creator: "Sonus Kurasi",
       badgeLabel: "Essentials Mix",
       colorHex: "#1E3264",
       tracks: essentialsTracks,
@@ -1514,13 +1562,13 @@ export function buildSearchMixPlaylists(
     mixes.push({
       id: `mix_radio_${slug}`,
       title: `${vibeLabel} & ${clean} Mix`,
-      description: `Perpaduan rilisan resmi Spotify & YouTube bernuansa ${vibeLabel}.`,
+      description: `Perpaduan rilisan resmi bernuansa ${vibeLabel}.`,
       coverUrl:
         vibeMixTracks.find((t, idx) => idx > 1 && t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)
           ?.coverUrl ||
         vibeMixTracks[0]?.coverUrl ||
         DEFAULT_COVER_IMAGE,
-      creator: "Spitifi Mix",
+      creator: "Sonus Mix",
       badgeLabel: "Mix Otomatis",
       colorHex: "#5038A0",
       tracks: vibeMixTracks,
@@ -1541,7 +1589,7 @@ export function buildSearchMixPlaylists(
       title: "House Music & Club Mix",
       description: "Deep House, Tropical House, dan Tech House pilihan resmi.",
       coverUrl: houseTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
-      creator: "Spitifi Club",
+      creator: "Sonus Club",
       badgeLabel: "House Music",
       colorHex: "#0D7377",
       tracks: houseTracks,
@@ -1552,52 +1600,89 @@ export function buildSearchMixPlaylists(
 }
 
 /**
- * Fetches official tracks belonging strictly to a specific artist for ArtistView,
- * combining curated/local tracks with live iTunes, Audius, and Piped matches.
+ * Builds alternate Audius mirror stream URLs when a CDN host returns an error or stalls.
  */
-export async function fetchArtistDiscography(
-  artistName: string,
-  knownTracks: Track[],
+export function getAlternateAudiusUrls(streamUrl: string): string[] {
+  const match = streamUrl.match(/\/v1\/tracks\/([^/]+)\/stream/i);
+  if (!match) return [];
+  const trackId = match[1];
+  return AUDIUS_HOSTS.map(
+    (host) => `${host}/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=Sonus`
+  ).filter((u) => u !== streamUrl);
+}
+
+/**
+ * Extracts direct HTML5 <audio> stream URLs for a YouTube videoId (server proxy first,
+ * then Piped / Invidious audioStreams) so playback uses the persistent root <audio>
+ * element instead of an IFrame whenever possible (enables reliable mobile background audio).
+ */
+export async function resolveDirectAudioUrlForYouTube(
+  videoId: string,
   signal?: AbortSignal
-): Promise<Track[]> {
-  const cleanArtist = artistName.trim();
-  if (!cleanArtist) return [];
+): Promise<string[]> {
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return [];
+  const candidates: string[] = [];
 
-  const localAndCuratedMatches = [
-    ...knownTracks,
-    ...INITIAL_TOP_HITS_CHART.map(curatedChartToTrack),
-  ].filter(
-    (t) =>
-      artistsShareTokens(t.artist, cleanArtist) &&
-      isCleanMusicResult(t.title, t.artist, cleanArtist)
-  );
-
-  const [itunesTracks, audiusResp, pipedTracks] = await Promise.all([
-    searchItunesCatalogMetadata(cleanArtist, 35, 0, signal).catch(() => [] as Track[]),
-    fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent(cleanArtist)}&app_name=Spitifi&limit=20`,
-      signal
-    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
-    searchPipedMusicFallback(`${cleanArtist} official audio`, 10, signal).catch(
-      () => [] as Track[]
-    ),
-  ]);
-
-  if (signal?.aborted) {
-    return deduplicateTracks(localAndCuratedMatches, 40);
+  try {
+    const resp = await fetch(`/api/online/yt-audio/${encodeURIComponent(videoId)}`, { signal });
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        hasAudioStream?: boolean;
+        streamUrl?: string;
+      };
+      if (data.hasAudioStream && data.streamUrl) {
+        candidates.push(data.streamUrl);
+      }
+    }
+  } catch {
+    if (signal?.aborted) return [];
   }
 
-  const audiusMapped = audiusResp.data
-    .map((item) => mapAudiusTrack(item, audiusResp.host, cleanArtist))
-    .filter((t): t is Track => Boolean(t));
+  for (const host of PIPED_SEARCH_HOSTS) {
+    if (signal?.aborted) break;
+    try {
+      const resp = await fetch(`${host}/streams/${encodeURIComponent(videoId)}`, { signal });
+      if (!resp.ok) continue;
+      const data = (await resp.json()) as {
+        audioStreams?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
+      };
+      const streams = (data.audioStreams || [])
+        .filter((s) => Boolean(s.url))
+        .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+      const bestMp4 = streams.find((s) => s.mimeType?.includes("audio/mp4"));
+      if (bestMp4?.url) candidates.push(bestMp4.url);
+      if (streams[0]?.url && streams[0].url !== bestMp4?.url) candidates.push(streams[0].url);
+      if (candidates.length > 0) break;
+    } catch {
+      if (signal?.aborted) break;
+    }
+  }
 
-  const strictOnline = [...itunesTracks, ...audiusMapped, ...pipedTracks].filter(
-    (t) =>
-      artistsShareTokens(t.artist, cleanArtist) &&
-      isCleanMusicResult(t.title, t.artist, cleanArtist)
-  );
+  if (candidates.length === 0 && !signal?.aborted) {
+    for (const host of INVIDIOUS_SEARCH_HOSTS) {
+      if (signal?.aborted) break;
+      try {
+        const resp = await fetch(`${host}/api/v1/videos/${encodeURIComponent(videoId)}`, {
+          signal,
+        });
+        if (!resp.ok) continue;
+        const data = (await resp.json()) as {
+          adaptiveFormats?: Array<{ url?: string; type?: string; bitrate?: string | number }>;
+        };
+        const formats = (data.adaptiveFormats || [])
+          .filter((f) => f.type?.startsWith("audio/") && Boolean(f.url))
+          .sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+        const bestMp4 = formats.find((f) => f.type?.includes("audio/mp4"));
+        if (bestMp4?.url) candidates.push(bestMp4.url);
+        if (formats[0]?.url && formats[0].url !== bestMp4?.url) candidates.push(formats[0].url);
+        if (candidates.length > 0) break;
+      } catch {
+        if (signal?.aborted) break;
+      }
+    }
+  }
 
-  const combined = deduplicateTracks([...localAndCuratedMatches, ...strictOnline], 40);
-  return hydrateMissingHDArtwork(combined, signal, 14);
+  return Array.from(new Set(candidates));
 }
+
 

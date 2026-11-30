@@ -35,8 +35,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-bold text-white">5-Band Equalizer</h3>
-          <p className="text-xs text-neutral-400">
+          <h3 className="text-sm font-bold text-[#FAFAFA]">5-Band Equalizer</h3>
+          <p className="text-xs text-[#A1A1AA]">
             Atur karakter suara untuk TWS &amp; speaker
           </p>
         </div>
@@ -45,8 +45,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           onClick={onToggleBassBoost}
           className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition whitespace-nowrap shrink-0 ${
             bassBoost
-              ? "bg-[#FA243C] text-white"
-              : "bg-[#2C2C2E] text-neutral-200 hover:bg-[#3A3A3C]"
+              ? "bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] text-white shadow-md shadow-[#FF6B35]/20"
+              : "bg-[#242429] text-neutral-200 hover:bg-white/[0.12]"
           }`}
         >
           <Zap className="h-3.5 w-3.5" />
@@ -55,7 +55,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
       </div>
 
       {isYouTube && (
-        <p className="rounded-lg bg-[#2C2C2E]/70 px-3 py-2 text-[11px] leading-relaxed text-neutral-300">
+        <p className="rounded-lg bg-[#242429]/80 px-3 py-2 text-[11px] leading-relaxed text-neutral-300">
           Mode cadangan video memakai audio terisolasi. File offline &amp; stream audio langsung mengaktifkan Equalizer penuh.
         </p>
       )}
@@ -70,8 +70,8 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
               onClick={() => onSelectPreset(preset)}
               className={`rounded-lg px-3 py-2 text-xs font-semibold transition whitespace-nowrap ${
                 active
-                  ? "bg-[#FA243C] text-white"
-                  : "bg-[#2C2C2E] text-neutral-200 hover:bg-[#3A3A3C]"
+                  ? "bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] text-white"
+                  : "bg-[#242429] text-neutral-200 hover:bg-white/[0.12]"
               }`}
             >
               {preset}
@@ -81,7 +81,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
       </div>
 
       {eqPreset === "Custom" && (
-        <div className="flex items-center justify-between text-xs text-[#FA243C]">
+        <div className="flex items-center justify-between text-xs text-[#FF6B35]">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Sliders className="h-3.5 w-3.5" />
             Profil Kustom Aktif
@@ -89,7 +89,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           <button
             type="button"
             onClick={() => onSelectPreset("Flat")}
-            className="inline-flex items-center gap-1 text-neutral-400 hover:text-white transition"
+            className="inline-flex items-center gap-1 text-[#A1A1AA] hover:text-white transition"
           >
             <RotateCcw className="h-3 w-3" />
             <span>Reset</span>
@@ -97,23 +97,23 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
         </div>
       )}
 
-      <div className="rounded-xl bg-[#1C1C1E] border border-white/10 space-y-3.5 p-4">
+      <div className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] space-y-3.5 p-4 backdrop-blur-md">
         {BAND_LABELS.map((label, idx) => {
           const val = eqBands[idx] ?? 0;
           return (
             <div key={label} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono-tabular font-semibold text-white">{label}</span>
-                  <span className="text-[11px] text-neutral-400">{BAND_ROLES[idx]}</span>
+                  <span className="font-mono-tabular font-semibold text-[#FAFAFA]">{label}</span>
+                  <span className="text-[11px] text-[#A1A1AA]">{BAND_ROLES[idx]}</span>
                 </div>
                 <span
                   className={`font-mono-tabular font-semibold ${
                     val > 0
-                      ? "text-[#FA243C]"
+                      ? "text-[#FF6B35]"
                       : val < 0
                       ? "text-sky-400"
-                      : "text-neutral-400"
+                      : "text-[#A1A1AA]"
                   }`}
                 >
                   {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)} dB
@@ -133,14 +133,14 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
           );
         })}
 
-        <div className="flex items-center justify-between border-t border-white/10 pt-3">
+        <div className="flex items-center justify-between border-t border-white/[0.08] pt-3">
           <span className="font-mono-tabular text-[11px] text-neutral-500">
             -12 dB · +12 dB
           </span>
           <button
             type="button"
             onClick={() => onSelectPreset("Flat")}
-            className="text-xs font-medium text-neutral-400 hover:text-[#FA243C] transition"
+            className="text-xs font-medium text-[#A1A1AA] hover:text-[#FF6B35] transition"
           >
             Reset Flat ({EQ_PRESETS.Flat.join(", ")})
           </button>

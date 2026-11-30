@@ -20,7 +20,6 @@ import {
 import type { RepeatMode, Track } from "../types/music";
 import { formatTime } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
-import { ArtistLinks } from "./ArtistLinks";
 
 interface ProgressScrubberProps {
   track: Track | null;
@@ -96,7 +95,6 @@ interface DesktopPlayerBarProps {
   onToggleRightSidebar?: () => void;
   onOpenFullPlayer: () => void;
   onOpenFullTab: (tab: "lyrics" | "eq" | "queue") => void;
-  onSelectArtist?: (artistName: string) => void;
 }
 
 const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
@@ -121,21 +119,20 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
   onToggleRightSidebar,
   onOpenFullPlayer,
   onOpenFullTab,
-  onSelectArtist,
 }) => {
   return (
-    <footer className="hidden lg:grid grid-cols-12 items-center gap-4 border-t border-white/10 bg-[#1C1C1E]/85 backdrop-blur-xl px-4 py-2.5 shrink-0">
+    <footer className="hidden lg:grid grid-cols-12 items-center gap-4 border-t border-white/[0.08] bg-[#18181C]/85 backdrop-blur-xl px-4 py-2.5 shrink-0">
       {/* Left: Cover + Title + Favorite */}
       <div className="col-span-4 flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenFullPlayer}
-          className="relative h-14 w-14 overflow-hidden rounded-lg bg-[#2C2C2E] shrink-0 group"
+          className="relative h-14 w-14 overflow-hidden rounded-lg bg-[#242429] ring-1 ring-white/[0.08] shrink-0 group"
           aria-label="Buka Now Playing layar penuh"
         >
           <img
             src={track?.coverUrl || DEFAULT_COVER_IMAGE}
-            alt={track ? track.title : "Spitifi"}
+            alt={track ? track.title : "Sonus"}
             referrerPolicy="no-referrer"
             onError={(e) => {
               (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
@@ -143,8 +140,8 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             className="h-full w-full object-cover object-center"
           />
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/55">
-              <Loader2 className="h-4 w-4 animate-spin text-[#FA243C]" />
+            <div className="absolute inset-0 flex items-center justify-center bg-[#09090B]/60">
+              <Loader2 className="h-4 w-4 animate-spin text-[#FF6B35]" />
             </div>
           )}
         </button>
@@ -153,17 +150,13 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
           <button
             type="button"
             onClick={onOpenFullPlayer}
-            className="block max-w-full truncate text-left text-sm font-bold text-white hover:underline"
+            className="block max-w-full truncate text-left text-sm font-bold text-[#FAFAFA] hover:underline"
           >
             {track ? track.title : "Siap Memutar Musik"}
           </button>
-          <div className="truncate text-xs text-[#8E8E93]">
-            {track ? (
-              <ArtistLinks artist={track.artist} onSelectArtist={onSelectArtist} />
-            ) : (
-              "Pilih lagu di Home, Cari, atau Koleksi Kamu"
-            )}
-          </div>
+          <p className="truncate text-xs text-[#A1A1AA]">
+            {track ? track.artist : "Pilih lagu di Home, Cari, atau Koleksi Kamu"}
+          </p>
         </div>
 
         {track && (
@@ -175,7 +168,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
           >
             <Star
               className={`h-5 w-5 transition-colors ${
-                isFavorite ? "fill-[#FA243C] text-[#FA243C]" : "text-neutral-400"
+                isFavorite ? "fill-[#FF6B35] text-[#FF6B35]" : "text-[#A1A1AA]"
               }`}
             />
           </button>
@@ -190,7 +183,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             onClick={onToggleShuffle}
             aria-label="Acak antrean"
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              shuffle ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
+              shuffle ? "text-[#FF6B35]" : "text-[#A1A1AA] hover:text-white"
             }`}
           >
             <Shuffle className="h-4 w-4" />
@@ -209,7 +202,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? "Jeda" : "Putar"}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition-transform hover:scale-105 active:scale-95"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#09090B] transition-transform hover:scale-105 active:scale-95"
           >
             {isPlaying ? (
               <Pause className="h-4.5 w-4.5 fill-current" />
@@ -232,7 +225,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             onClick={onCycleRepeat}
             aria-label={`Mode ulang: ${repeatMode}`}
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              repeatMode !== "off" ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
+              repeatMode !== "off" ? "text-[#FF6B35]" : "text-[#A1A1AA] hover:text-white"
             }`}
           >
             {repeatMode === "one" ? (
@@ -311,7 +304,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
             title="Panel Now Playing"
             aria-label="Toggle Panel Now Playing"
             className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
-              rightSidebarOpen ? "text-[#FA243C]" : "text-neutral-400 hover:text-white"
+              rightSidebarOpen ? "text-[#FF6B35]" : "text-[#A1A1AA] hover:text-white"
             }`}
           >
             <PanelRight className="h-4 w-4" />

@@ -92,7 +92,7 @@ export async function createProfileAndLogin(params: {
   avatarUrl: string;
   pin: string;
 }): Promise<UserProfile> {
-  const cleanName = params.username.trim().slice(0, 40) || "Pendengar Spitifi";
+  const cleanName = params.username.trim().slice(0, 40) || "Pendengar Sonus";
   const normalizedPassword = params.pin.trim();
   if (normalizedPassword.length < 4) {
     throw new Error("Password wajib diisi minimal 4 karakter.");

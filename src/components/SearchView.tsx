@@ -113,7 +113,6 @@ interface SearchViewProps {
   onSaveOffline: (track: Track) => void;
   onHideTrack: (trackId: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
-  onSelectArtist?: (artistName: string) => void;
 }
 
 const SearchViewInner: React.FC<SearchViewProps> = ({
@@ -145,7 +144,6 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   onSaveOffline,
   onHideTrack,
   onAddTrackToPlaylist,
-  onSelectArtist,
 }) => {
   const [selectedGenre, setSelectedGenre] = useState<GenreTile | null>(null);
   const [showUploadMenu, setShowUploadMenu] = useState(false);
@@ -247,7 +245,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   };
 
   return (
-    <div className="spitifi-view-enter space-y-5 pb-6">
+    <div className="sonus-view-enter space-y-5 pb-6">
       <input
         ref={fileInputRef}
         type="file"
@@ -273,7 +271,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
 
       {/* Top Row: Large "Cari" + Upload File/Folder Offline button */}
       <div className="relative flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight text-white">Cari</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#FAFAFA]">Cari</h1>
 
         <div className="flex items-center gap-2">
           <button
@@ -283,8 +281,8 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             aria-label="Putar Link URL"
             className={`flex h-10 w-10 items-center justify-center rounded-full transition ${
               showUrlForm
-                ? "bg-[#FA243C] text-white"
-                : "bg-[#1C1C1E] border border-white/10 text-neutral-200 hover:bg-[#2C2C2E]"
+                ? "bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] text-white"
+                : "bg-[#18181C]/78 border border-white/[0.08] text-neutral-200 hover:bg-[#242429]"
             }`}
           >
             <Link2 className="h-4.5 w-4.5" />
@@ -295,16 +293,16 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             onClick={() => setShowUploadMenu((v) => !v)}
             title="Upload File / Folder Offline"
             aria-label="Upload File atau Folder Offline"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1C1C1E] border border-white/10 text-white hover:bg-[#2C2C2E] transition"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#18181C]/78 border border-white/[0.08] text-white hover:bg-[#242429] transition"
           >
-            <Upload className="h-4.5 w-4.5 text-[#FA243C]" />
+            <Upload className="h-4.5 w-4.5 text-[#FF6B35]" />
           </button>
         </div>
 
         {showUploadMenu && (
           <>
             <div className="fixed inset-0 z-30" onClick={() => setShowUploadMenu(false)} />
-            <div className="absolute right-0 top-12 z-40 w-56 rounded-2xl border border-white/10 bg-[#1C1C1E] p-1.5 shadow-2xl">
+            <div className="absolute right-0 top-12 z-40 w-56 rounded-2xl border border-white/[0.08] bg-[#18181C]/95 p-1.5 shadow-2xl backdrop-blur-xl">
               <button
                 type="button"
                 onClick={() => {
@@ -313,7 +311,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
-                <Upload className="h-4 w-4 text-[#FA243C]" />
+                <Upload className="h-4 w-4 text-[#FF6B35]" />
                 <span>Pilih File Audio (.mp3/.flac)</span>
               </button>
               <button
@@ -324,7 +322,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                 }}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
               >
-                <FolderPlus className="h-4 w-4 text-[#FA243C]" />
+                <FolderPlus className="h-4 w-4 text-[#FF6B35]" />
                 <span>Impor Satu Folder Musik</span>
               </button>
             </div>
@@ -332,36 +330,36 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
         )}
       </div>
 
-      {/* Apple Music Search Input */}
+      {/* Sonus Glass Search Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setSelectedGenre(null);
           onSubmitSearch(searchQuery);
         }}
-        className="flex items-center gap-2 rounded-xl bg-[#1C1C1E] border border-white/10 px-3.5 py-2.5 text-white shadow-sm focus-within:border-[#FA243C]/60 transition-colors"
+        className="flex items-center gap-2 rounded-xl bg-[#18181C]/78 border border-white/[0.08] backdrop-blur-xl px-3.5 py-2.5 text-white shadow-sm focus-within:border-[#FF6B35]/60 transition-colors"
       >
-        <Search className="h-5 w-5 text-[#8E8E93] shrink-0" />
+        <Search className="h-5 w-5 text-[#A1A1AA] shrink-0" />
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           placeholder="Artis, lagu, lirik, dan lainnya"
-          className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-white placeholder:font-medium placeholder:text-[#8E8E93] focus:outline-none"
+          className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#FAFAFA] placeholder:font-medium placeholder:text-[#A1A1AA] focus:outline-none"
         />
         {searchQuery && (
           <button
             type="button"
             onClick={onClearSearch}
             aria-label="Hapus pencarian"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93] hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#A1A1AA] hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         )}
         <button
           type="submit"
-          className="rounded-full bg-[#FA243C] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#FF375F] shrink-0"
+          className="rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-3.5 py-1.5 text-xs font-bold text-white hover:opacity-95 shrink-0"
         >
           Cari
         </button>
@@ -381,7 +379,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
               setUrlError(err instanceof Error ? err.message : "URL tidak valid");
             }
           }}
-          className="rounded-xl bg-[#1C1C1E] border border-white/10 p-3 space-y-2"
+          className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-3 space-y-2 backdrop-blur-xl"
         >
           <div className="flex gap-2">
             <input
@@ -389,11 +387,11 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Tempel link YouTube atau URL audio (.mp3)..."
-              className="min-w-0 flex-1 rounded-lg bg-black px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FA243C]"
+              className="min-w-0 flex-1 rounded-lg bg-[#09090B]/75 px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF6B35]"
             />
             <button
               type="submit"
-              className="rounded-full bg-[#FA243C] px-4 py-2 text-xs font-bold text-white"
+              className="rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-4 py-2 text-xs font-bold text-white"
             >
               Putar
             </button>
@@ -404,16 +402,16 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
 
       {/* Search Results / Genre Drilldown / Browse Grid */}
       {isSearchingOnline && visibleSearchResults.length === 0 && matchingLocalTracks.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 rounded-xl bg-[#1C1C1E] py-10 text-xs font-medium text-neutral-300">
-          <Loader2 className="h-5 w-5 animate-spin text-[#FA243C]" />
+        <div className="flex items-center justify-center gap-2 rounded-xl bg-[#18181C]/78 border border-white/[0.08] py-10 text-xs font-medium text-neutral-300">
+          <Loader2 className="h-5 w-5 animate-spin text-[#FF6B35]" />
           <span>Mencari lagu original resmi...</span>
         </div>
       ) : hasQuery && visibleSearchResults.length === 0 && matchingLocalTracks.length === 0 ? (
-        <div className="rounded-xl bg-[#1C1C1E] p-8 text-center space-y-2">
+        <div className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-8 text-center space-y-2">
           <p className="text-sm font-semibold text-neutral-200">
             Tidak ditemukan lagu untuk &ldquo;{searchQuery.trim()}&rdquo;
           </p>
-          <p className="text-xs text-[#8E8E93]">
+          <p className="text-xs text-[#A1A1AA]">
             Coba ketik judul lagu atau nama artis lain, lalu tekan Enter.
           </p>
         </div>
@@ -421,7 +419,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
         <div className="space-y-5">
           {matchingLocalTracks.length > 0 && (
             <section className="space-y-2">
-              <h2 className="text-sm font-bold text-[#FA243C]">
+              <h2 className="text-sm font-bold text-[#FF6B35]">
                 Di Pustaka Offline Kamu ({matchingLocalTracks.length})
               </h2>
               {matchingLocalTracks.map((track) => (
@@ -439,20 +437,19 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     onToggleFavorite={onToggleFavorite}
                     onAddToQueue={onAddToQueue}
                     onAddTrackToPlaylist={onAddTrackToPlaylist}
-                    onSelectArtist={onSelectArtist}
                   />
                 ))}
             </section>
           )}
 
-          {/* Spotify-style Playlist & Mix Cards (Click Opens PlaylistDetailView, NEVER auto-plays) */}
+          {/* Playlist & Mix Cards (Click Opens PlaylistDetailView, NEVER auto-plays) */}
           {searchMixPlaylists.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-extrabold text-white">
+                <h2 className="text-sm font-extrabold text-[#FAFAFA]">
                   Playlist &amp; Mix
                 </h2>
-                <span className="text-[11px] text-neutral-400">
+                <span className="text-[11px] text-[#A1A1AA]">
                   Ketuk untuk buka daftar lagu
                 </span>
               </div>
@@ -462,9 +459,9 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     key={mix.id}
                     type="button"
                     onClick={() => onOpenMixPlaylist(mix)}
-                    className="group flex flex-col rounded-xl bg-[#1C1C1E] border border-white/[0.06] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#2C2C2E] hover:shadow-xl"
+                    className="group flex flex-col rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242429] hover:shadow-xl"
                   >
-                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#2C2C2E] shadow-lg">
+                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#242429] shadow-lg">
                       <img
                         src={mix.coverUrl || DEFAULT_COVER_IMAGE}
                         alt={mix.title}
@@ -476,10 +473,10 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     </div>
-                    <p className="mt-2.5 truncate text-sm font-bold text-white">
+                    <p className="mt-2.5 truncate text-sm font-bold text-[#FAFAFA]">
                       {mix.title}
                     </p>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-neutral-400">
+                    <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">
                       {mix.badgeLabel} · {mix.tracks.length} lagu
                     </p>
                   </button>
@@ -491,14 +488,14 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
           {visibleSearchResults.length > 0 && (
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-white">
+                <h2 className="text-sm font-bold text-[#FAFAFA]">
                   Lagu ({visibleSearchResults.length}
                   {isSearchingOnline ? "+" : ""})
                 </h2>
                 <button
                   type="button"
                   onClick={onClearSearch}
-                  className="text-xs font-semibold text-neutral-400 hover:text-white"
+                  className="text-xs font-semibold text-[#A1A1AA] hover:text-white"
                 >
                   Tutup
                 </button>
@@ -521,7 +518,6 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     onSaveOffline={onSaveOffline}
                     onHideTrack={onHideTrack}
                     onAddTrackToPlaylist={onAddTrackToPlaylist}
-                    onSelectArtist={onSelectArtist}
                   />
                 ))}
               </div>
@@ -532,7 +528,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     type="button"
                     onClick={onLoadMoreSearch}
                     disabled={isLoadingMoreSearch}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#1C1C1E] border border-white/10 px-5 py-2 text-xs font-bold text-white hover:bg-[#FA243C] hover:border-[#FA243C] transition-colors disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#18181C]/78 border border-white/[0.08] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF6B35] hover:border-[#FF6B35] transition-colors disabled:opacity-60"
                   >
                     {isLoadingMoreSearch ? (
                       <>
@@ -554,7 +550,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedGenre(null)}
-              className="inline-flex items-center gap-2 text-sm font-bold text-white hover:text-[#FA243C]"
+              className="inline-flex items-center gap-2 text-sm font-bold text-white hover:text-[#FF6B35]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{selectedGenre.label}</span>
@@ -563,7 +559,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
               <button
                 type="button"
                 onClick={() => onPlayTrack(genreTracks[0], genreTracks)}
-                className="rounded-full bg-[#FA243C] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#FF375F]"
+                className="rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-4 py-1.5 text-xs font-bold text-white hover:opacity-95"
               >
                 Putar Semua
               </button>
@@ -588,7 +584,6 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
-                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -596,7 +591,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
       ) : (
         <div className="space-y-6">
           <section className="space-y-3">
-            <h2 className="text-base font-extrabold text-white">
+            <h2 className="text-base font-extrabold text-[#FAFAFA]">
               Jelajahi Genre &amp; Suasana
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
@@ -616,7 +611,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                         title: tile.label,
                         description: `Kumpulan lagu resmi bergenre ${tile.label}.`,
                         coverUrl: matchingArt,
-                        creator: "Spitifi Genre",
+                        creator: "Sonus Genre",
                         badgeLabel: "Playlist Genre",
                         colorHex: tile.bgColor,
                         tracks: matchingTracks,
@@ -648,7 +643,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
           {initialShowcaseTracks.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold text-white">
+                <h2 className="text-base font-extrabold text-[#FAFAFA]">
                   ANGEL GERXMVP &amp; Trending Dunia
                 </h2>
                 <button
@@ -657,7 +652,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     onSearchQueryChange("GERXMVP");
                     onSubmitSearch("GERXMVP");
                   }}
-                  className="text-xs font-bold text-[#FA243C] hover:underline"
+                  className="text-xs font-bold text-[#FF6B35] hover:underline"
                 >
                   Cari semua GERXMVP
                 </button>
@@ -684,7 +679,6 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                       onSaveOffline={onSaveOffline}
                       onHideTrack={onHideTrack}
                       onAddTrackToPlaylist={onAddTrackToPlaylist}
-                      onSelectArtist={onSelectArtist}
                     />
                   ))}
               </div>

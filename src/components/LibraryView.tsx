@@ -57,7 +57,6 @@ interface LibraryViewProps {
   onDeletePlaylist: (id: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
-  onSelectArtist?: (artistName: string) => void;
 }
 
 const LibraryViewInner: React.FC<LibraryViewProps> = ({
@@ -84,7 +83,6 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   onDeletePlaylist,
   onAddTrackToPlaylist,
   onRemoveTrackFromPlaylist,
-  onSelectArtist,
 }) => {
   const [filter, setFilter] = useState<LibraryFilter>("Semua");
   const [showInlineSearch, setShowInlineSearch] = useState(false);
@@ -172,7 +170,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
     let tracks: Track[] = [];
     let isPlaylistId: string | undefined;
     let isOfflineCollection = false;
-    let headerGradient = "from-[#2C2C2E] via-[#1C1C1E] to-black";
+    let headerGradient = "from-[#242429] via-[#18181C] to-[#09090B]";
     let coverArt: string | null = null;
     let badgeLabel = "Playlist";
 
@@ -180,14 +178,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
       title = "Lagu yang Disukai";
       subtitle = `${profile.username} · ${savedTracks.length} lagu`;
       tracks = savedTracks;
-      headerGradient = "from-[#5A1220] via-[#1C1C1E] to-black";
+      headerGradient = "from-[#4A2018] via-[#18181C] to-[#09090B]";
     } else if (activeCollection.kind === "offline") {
       title = "File Musik Offline";
       subtitle = `${profile.username} · ${localTracks.length} lagu tersimpan di perangkat`;
       tracks = localTracks;
       isOfflineCollection = true;
       badgeLabel = "Penyimpanan Lokal";
-      headerGradient = "from-[#3A141E] via-[#1C1C1E] to-black";
+      headerGradient = "from-[#351B18] via-[#18181C] to-[#09090B]";
     } else if (activeCollection.kind === "playlist") {
       const pl = playlists.find((p) => p.id === activeCollection.id);
       title = pl?.name || "Playlist";
@@ -227,8 +225,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
 
     return (
       <div className="space-y-4 pb-6">
-        {/* Spotify Gradient Collection Hero Header */}
-        <div className={`rounded-xl bg-gradient-to-b ${headerGradient} p-4 sm:p-6 space-y-5`}>
+        <div className={`rounded-2xl border border-white/[0.08] bg-gradient-to-b ${headerGradient} p-4 sm:p-6 space-y-5`}>
           <button
             type="button"
             onClick={() => setActiveCollection(null)}
@@ -240,29 +237,29 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
 
           <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6">
             {activeCollection.kind === "favorites" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-gradient-to-br from-[#FA243C] to-[#9E1126] shadow-2xl shrink-0">
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shadow-2xl shadow-[#FF6B35]/20 shrink-0">
                 <Heart className="h-14 w-14 fill-white text-white" />
               </div>
             ) : activeCollection.kind === "offline" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#FA243C]/20 border border-[#FA243C]/40 shadow-2xl shrink-0">
-                <Library className="h-14 w-14 text-[#FA243C]" />
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#FF6B35]/20 border border-[#FF6B35]/40 shadow-2xl shrink-0">
+                <Library className="h-14 w-14 text-[#FF6B35]" />
               </div>
             ) : coverArt ? (
               <img
                 src={coverArt}
                 alt={title}
                 referrerPolicy="no-referrer"
-                className="h-32 w-32 sm:h-40 sm:w-40 rounded-xl object-cover shadow-2xl shrink-0 bg-[#2C2C2E]"
+                className="h-32 w-32 sm:h-40 sm:w-40 rounded-xl object-cover shadow-2xl shrink-0 bg-[#242429]"
               />
             ) : (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#2C2C2E] shadow-2xl shrink-0">
+              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#242429] shadow-2xl shrink-0">
                 <ListMusic className="h-14 w-14 text-neutral-400" />
               </div>
             )}
 
             <div className="min-w-0 flex-1 space-y-1.5">
               <p className="text-xs font-bold text-neutral-200">{badgeLabel}</p>
-              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white break-words">
+              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#FAFAFA] break-words">
                 {title}
               </h2>
               <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-neutral-300">
@@ -275,7 +272,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 {totalMin > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular text-neutral-400">{totalMin} mnt</span>
+                    <span className="font-mono-tabular text-[#A1A1AA]">{totalMin} mnt</span>
                   </>
                 )}
               </div>
@@ -290,7 +287,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                   type="button"
                   onClick={() => onPlayTrack(tracks[0], tracks)}
                   aria-label="Putar semua"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#FA243C] px-5 py-2.5 text-xs font-extrabold text-white shadow-xl hover:scale-105 hover:bg-[#FF375F] active:scale-95 transition-transform"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-5 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-[#FF6B35]/20 hover:scale-105 hover:opacity-95 active:scale-95 transition-transform"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Putar Semua</span>
@@ -298,9 +295,9 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onShufflePlay(tracks)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-[#2C2C2E]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#242429]"
                 >
-                  <Shuffle className="h-4 w-4 text-[#FA243C]" />
+                  <Shuffle className="h-4 w-4 text-[#FF6B35]" />
                   <span>Acak</span>
                 </button>
               </>
@@ -311,17 +308,17 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-[#2C2C2E]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-[#242429]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#FA243C]" />
+                  <Upload className="h-3.5 w-3.5 text-[#FF6B35]" />
                   <span>+ Tambah File</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleFolderPick()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-[#2C2C2E]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-semibold text-white hover:bg-[#242429]"
                 >
-                  <FolderPlus className="h-3.5 w-3.5 text-[#FA243C]" />
+                  <FolderPlus className="h-3.5 w-3.5 text-[#FF6B35]" />
                   <span>Impor Folder</span>
                 </button>
               </>
@@ -353,16 +350,16 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         />
 
         {tracks.length === 0 ? (
-          <div className="rounded-xl bg-[#1C1C1E] border border-white/10 p-8 text-center">
+          <div className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-8 text-center">
             <p className="text-sm font-semibold text-neutral-200">Koleksi ini masih kosong</p>
-            <p className="mt-1 text-xs text-[#8E8E93]">
+            <p className="mt-1 text-xs text-[#A1A1AA]">
               Tambahkan lagu dari menu opsi (•••) pada lagu mana pun.
             </p>
           </div>
         ) : (
           <div className="space-y-0.5">
             {/* Desktop Table Column Header */}
-            <div className="hidden sm:flex items-center gap-3 border-b border-white/[0.08] px-2.5 pb-2 text-[11px] font-semibold text-neutral-400">
+            <div className="hidden sm:flex items-center gap-3 border-b border-white/[0.08] px-2.5 pb-2 text-[11px] font-semibold text-[#A1A1AA]">
               <span className="w-5 text-center font-mono-tabular">#</span>
               <span className="flex-1">Judul</span>
               <span className="hidden md:block w-36 lg:w-44">Album</span>
@@ -392,7 +389,6 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 onDeleteLocal={onDeleteLocalTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
                 onRemoveTrackFromPlaylist={onRemoveTrackFromPlaylist}
-                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -447,7 +443,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 setSearchText("");
               }}
               aria-label="Cari di koleksi"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-200 hover:bg-[#1C1C1E]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-200 hover:bg-[#18181C]"
             >
               <Search className="h-5 w-5" />
             </button>
@@ -456,7 +452,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               type="button"
               onClick={() => setShowAddMenu((v) => !v)}
               aria-label="Buat playlist atau tambah file offline"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-[#FA243C] hover:bg-[#1C1C1E]"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-[#FF6B35] hover:bg-[#18181C]"
             >
               <Plus className="h-6 w-6" />
             </button>
@@ -465,7 +461,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
           {showAddMenu && (
             <>
               <div className="fixed inset-0 z-30" onClick={() => setShowAddMenu(false)} />
-              <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-white/10 bg-[#1C1C1E] p-1.5 shadow-2xl">
+              <div className="absolute right-0 top-12 z-40 w-60 rounded-2xl border border-white/[0.08] bg-[#18181C]/95 backdrop-blur-xl p-1.5 shadow-2xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -474,7 +470,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
                 >
-                  <ListMusic className="h-4 w-4 text-[#FA243C]" />
+                  <ListMusic className="h-4 w-4 text-[#FF6B35]" />
                   <span>Buat Playlist Baru</span>
                 </button>
                 <button
@@ -485,7 +481,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
                 >
-                  <Upload className="h-4 w-4 text-[#FA243C]" />
+                  <Upload className="h-4 w-4 text-[#FF6B35]" />
                   <span>Tambah File Audio Offline</span>
                 </button>
                 <button
@@ -496,7 +492,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-white hover:bg-white/10"
                 >
-                  <FolderPlus className="h-4 w-4 text-[#FA243C]" />
+                  <FolderPlus className="h-4 w-4 text-[#FF6B35]" />
                   <span>Impor Satu Folder Musik</span>
                 </button>
               </div>
@@ -505,24 +501,24 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         </div>
 
         {importProgress && (
-          <p className="rounded-lg bg-[#FA243C]/15 px-3.5 py-2 text-xs font-medium text-[#FA243C]">
+          <p className="rounded-lg bg-[#FF6B35]/15 px-3.5 py-2 text-xs font-medium text-[#FF6B35]">
             Mengimpor {importProgress.current}/{importProgress.total}: {importProgress.fileName}
           </p>
         )}
 
         {showInlineSearch && (
-          <div className="flex items-center gap-2 rounded-xl bg-[#1C1C1E] border border-white/10 px-3 py-2">
-            <Search className="h-4 w-4 text-[#8E8E93]" />
+          <div className="flex items-center gap-2 rounded-xl bg-[#18181C]/78 border border-white/[0.08] px-3 py-2 backdrop-blur-md">
+            <Search className="h-4 w-4 text-[#A1A1AA]" />
             <input
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Filter playlist, album, artis, atau lagu offline..."
-              className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-[#8E8E93] focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-xs text-white placeholder:text-[#A1A1AA] focus:outline-none"
             />
             {searchText && (
               <button type="button" onClick={() => setSearchText("")}>
-                <X className="h-4 w-4 text-[#8E8E93]" />
+                <X className="h-4 w-4 text-[#A1A1AA]" />
               </button>
             )}
           </div>
@@ -543,9 +539,9 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               setNewPlaylistDesc("");
               setShowCreateModal(false);
             }}
-            className="spitifi-fade-in rounded-2xl border border-white/10 bg-[#1C1C1E] p-4 space-y-3"
+            className="sonus-fade-in rounded-2xl border border-white/[0.08] bg-[#18181C]/90 backdrop-blur-xl p-4 space-y-3"
           >
-            <p className="text-sm font-bold text-white">Buat Playlist Baru</p>
+            <p className="text-sm font-bold text-[#FAFAFA]">Buat Playlist Baru</p>
             <input
               type="text"
               autoFocus
@@ -553,14 +549,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               value={newPlaylistName}
               onChange={(e) => setNewPlaylistName(e.target.value)}
               placeholder="Nama playlist (misal: Malam Santai, House Club)..."
-              className="w-full rounded-lg bg-black border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FA243C]"
+              className="w-full rounded-lg bg-[#09090B]/75 border border-white/[0.08] px-3.5 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF6B35]"
             />
             <input
               type="text"
               value={newPlaylistDesc}
               onChange={(e) => setNewPlaylistDesc(e.target.value)}
               placeholder="Deskripsi singkat (opsional)..."
-              className="w-full rounded-lg bg-black border border-white/10 px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FA243C]"
+              className="w-full rounded-lg bg-[#09090B]/75 border border-white/[0.08] px-3.5 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-[#FF6B35]"
             />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -587,7 +583,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-full bg-[#FA243C] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#FF375F]"
+                  className="rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-4 py-1.5 text-xs font-bold text-white hover:opacity-95"
                 >
                   Buat
                 </button>
@@ -603,7 +599,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               type="button"
               onClick={() => setFilter("Semua")}
               aria-label="Reset filter"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1C1E] text-neutral-200 hover:bg-[#2C2C2E] shrink-0"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#18181C] text-neutral-200 hover:bg-[#242429] shrink-0"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -617,8 +613,8 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 onClick={() => setFilter(active ? "Semua" : f)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-[#FA243C] text-white"
-                    : "bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]"
+                    ? "bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] text-white"
+                    : "border border-white/[0.08] bg-[#18181C]/78 text-white hover:bg-[#242429]"
                 }`}
               >
                 {f}
@@ -634,14 +630,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveCollection({ kind: "favorites" })}
-                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#1C1C1E]"
+                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#18181C]/80"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#FA243C] to-[#9E1126] shrink-0">
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shrink-0 shadow-md shadow-[#FF6B35]/20">
                   <Heart className="h-6 w-6 fill-white text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-white">Lagu yang Disukai</p>
-                  <p className="truncate text-xs text-[#8E8E93]">
+                  <p className="truncate text-sm font-bold text-[#FAFAFA]">Lagu yang Disukai</p>
+                  <p className="truncate text-xs text-[#A1A1AA]">
                     Playlist · {savedTracks.length} lagu · {profile.username}
                   </p>
                 </div>
@@ -653,14 +649,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveCollection({ kind: "offline" })}
-                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#1C1C1E]"
+                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#18181C]/80"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-[#FA243C]/20 border border-[#FA243C]/30 shrink-0">
-                  <Library className="h-6 w-6 text-[#FA243C]" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-[#FF6B35]/20 border border-[#FF6B35]/30 shrink-0">
+                  <Library className="h-6 w-6 text-[#FF6B35]" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-white">File Musik Offline</p>
-                  <p className="truncate text-xs text-[#8E8E93]">
+                  <p className="truncate text-sm font-bold text-[#FAFAFA]">File Musik Offline</p>
+                  <p className="truncate text-xs text-[#A1A1AA]">
                     Penyimpanan Lokal · {localTracks.length} lagu
                   </p>
                 </div>
@@ -758,23 +754,19 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               <button
                 key={`art_${artist.name}`}
                 type="button"
-                onClick={() =>
-                  onSelectArtist
-                    ? onSelectArtist(artist.name)
-                    : setActiveCollection({ kind: "artist", name: artist.name })
-                }
-                className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#1F1F1F]"
+                onClick={() => setActiveCollection({ kind: "artist", name: artist.name })}
+                className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#18181C]"
               >
                 <img
                   src={artist.cover}
                   alt={artist.name}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="h-14 w-14 rounded-full object-cover shrink-0 bg-[#282828]"
+                  className="h-14 w-14 rounded-full object-cover shrink-0 bg-[#242429]"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-white">{artist.name}</p>
-                  <p className="truncate text-xs text-neutral-400">
+                  <p className="truncate text-xs text-[#A1A1AA]">
                     Artis · {artist.tracks.length} lagu tersimpan
                   </p>
                 </div>
@@ -805,7 +797,6 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 onAddToQueue={onAddToQueue}
                 onDeleteLocal={onDeleteLocalTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
-                onSelectArtist={onSelectArtist}
               />
             ))}
 

@@ -210,16 +210,24 @@ interface RawYouTubeCandidate {
 }
 
 const NON_ORIGINAL_RE =
-  /\b(cover|karaoke|instrumental|sped\s*up|slowed|reverb|nightcore|8d\s*audio|ai\s*cover|ai\s*version|ai\s*generated|suno|udio|parody|tutorial|reaction|synthesia|lirik\s*cover|acoustic\s*cover|guitar\s*cover|piano\s*cover)\b/i;
+  /\b(flip|re[-\s]?flex|reflex|bootleg|rework|mashup|vip\s*mix|club\s*mix|extended\s*mix|dj\s*mix|free\s*download|unofficial|unfinished|type\s*beat|cover|karaoke|instrumental|sped\s*up|slowed|reverb|nightcore|8d\s*audio|ai\s*cover|ai\s*version|ai\s*generated|suno|udio|parody|tutorial|reaction|synthesia|lirik\s*cover|acoustic\s*cover|guitar\s*cover|piano\s*cover)\b/i;
 
 function isRejectedNonOriginal(title: string, uploader: string, rawUserQuery: string): boolean {
   const qLower = rawUserQuery.toLowerCase();
   const combined = `${title} ${uploader}`;
   if (NON_ORIGINAL_RE.test(combined)) {
     const matched = combined.match(NON_ORIGINAL_RE)?.[0]?.toLowerCase() || "";
-    if (!qLower.includes(matched)) return true;
+    const normMod = matched.replace(/[\s-]+/g, "");
+    const normQ = qLower.replace(/[\s-]+/g, "");
+    if (!qLower.includes(matched) && !normQ.includes(normMod)) return true;
   }
-  if (/\bremix\b/i.test(title) && !qLower.includes("remix")) {
+  if (/\b(remix|remixed)\b/i.test(combined) && !qLower.includes("remix")) {
+    return true;
+  }
+  if (/\bedit\b/i.test(title) && !/\bradio\s*edit\b/i.test(title) && !qLower.includes("edit")) {
+    return true;
+  }
+  if (/\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b/.test(combined)) {
     return true;
   }
   return false;
@@ -636,7 +644,7 @@ async function startServer() {
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, service: "aura-sound" });
+    res.json({ ok: true, service: "sonus" });
   });
 
   // Top Hits Original (24 Curated Official Global & Indonesia Hits) + Live Charts
@@ -972,7 +980,7 @@ async function startServer() {
         }
 
         const getResp = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
-          headers: { "User-Agent": "Spitifi/1.0" },
+          headers: { "User-Agent": "Sonus/1.0" },
           signal: AbortSignal.timeout(5000),
         });
 
@@ -997,7 +1005,7 @@ async function startServer() {
       const searchResp = await fetch(
         `https://lrclib.net/api/search?${searchParams.toString()}`,
         {
-          headers: { "User-Agent": "Spitifi/1.0" },
+          headers: { "User-Agent": "Sonus/1.0" },
           signal: AbortSignal.timeout(5500),
         }
       );
@@ -1070,7 +1078,7 @@ async function startServer() {
         }),
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: `Kamu adalah AURA AI Mood DJ — kurator musik yang sangat paham bahasa gaul Indonesia sehari-hari (contoh: "bre", "santuy", "adem", "pulang kerja", "begadang", "galau", "balikin mood", "nge-beat", "lari", "ngoding") sekaligus bahasa Inggris.
+          systemInstruction: `Kamu adalah Sonus AI Mood DJ — kurator musik yang sangat paham bahasa gaul Indonesia sehari-hari (contoh: "bre", "santuy", "adem", "pulang kerja", "begadang", "galau", "balikin mood", "nge-beat", "lari", "ngoding") sekaligus bahasa Inggris.
 Tugasmu:
 1. Jawab pengguna dengan nada santai, hangat, elegan, dan tidak lebay dalam bahasa yang sesuai dengan input pengguna (Indonesia atau Inggris).
 2. Tentukan profil audio (targetBpmMin, targetBpmMax, energyLevel: "low" | "medium" | "high", eqSuggestion: "Flat" | "Bass Boost" | "Vocal Clear" | "Night Calm").
@@ -1148,7 +1156,7 @@ Tugasmu:
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`AURA SOUND server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Sonus server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

@@ -451,13 +451,13 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               {immersive ? "Lirik" : track.title}
             </h3>
             {parsed.isSynced && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FA243C] shrink-0">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FF6B35] shrink-0">
                 <Sparkles className="h-3 w-3" />
                 Live Sync
               </span>
             )}
           </div>
-          {!immersive && <p className="truncate text-xs text-[#8E8E93]">{track.artist}</p>}
+          {!immersive && <p className="truncate text-xs text-[#A1A1AA]">{track.artist}</p>}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -479,7 +479,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   container.scrollTo({ top: targetTop, behavior: "smooth" });
                 }
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-[#FA243C] px-2.5 py-1 text-[10px] font-bold text-white"
+              className="inline-flex items-center gap-1 rounded-full bg-[#FF6B35] px-2.5 py-1 text-[10px] font-bold text-white"
             >
               <Crosshair className="h-3 w-3" />
               <span>Ikuti</span>
@@ -495,7 +495,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               aria-label="Muat ulang lirik sinkron"
               className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isFetchingOnline ? "animate-spin text-[#FA243C]" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetchingOnline ? "animate-spin text-[#FF6B35]" : ""}`} />
             </button>
           )}
         </div>
@@ -504,10 +504,10 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       {isFetchingOnline ? (
         <div
           className={`flex flex-1 flex-col items-center justify-center rounded-2xl py-12 text-center ${
-            immersive ? "bg-white/[0.04]" : "bg-[#1C1C1E]"
+            immersive ? "bg-white/[0.04]" : "bg-[#18181C]"
           }`}
         >
-          <Loader2 className="h-6 w-6 animate-spin text-[#FA243C]" />
+          <Loader2 className="h-6 w-6 animate-spin text-[#FF6B35]" />
           <p className="mt-3 text-xs font-medium text-neutral-300">
             Mencari lirik sinkron untuk {track.title}...
           </p>
@@ -531,7 +531,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
             immersive
               ? "rounded-2xl bg-transparent px-1 sm:px-4 py-20 lg:py-28 space-y-4 sm:space-y-5"
-              : "rounded-xl bg-[#1C1C1E]/90 px-4 py-8 space-y-3"
+              : "rounded-xl bg-[#18181C]/90 px-4 py-8 space-y-3"
           }`}
         >
           {displayItems.map((item, idx) => {
@@ -550,7 +550,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                     onSeek?.(item.time);
                   }}
                   aria-label="Jeda instrumental"
-                  className="spitifi-lyric-line flex w-full items-center justify-start gap-2.5 rounded-lg px-2 py-2.5 origin-left hover:!opacity-90 hover:!blur-none"
+                  className="sonus-lyric-line flex w-full items-center justify-start gap-2.5 rounded-lg px-2 py-2.5 origin-left hover:!opacity-90 hover:!blur-none"
                 >
                   <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.09] px-3.5 py-2">
                     <span
@@ -583,7 +583,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   setAutoFollow(true);
                   onSeek?.(item.time);
                 }}
-                className={`spitifi-lyric-line group flex w-full items-start justify-between gap-3 rounded-xl px-2 py-1.5 text-left origin-left hover:!opacity-95 hover:!blur-none ${
+                className={`sonus-lyric-line group flex w-full items-start justify-between gap-3 rounded-xl px-2 py-1.5 text-left origin-left hover:!opacity-95 hover:!blur-none ${
                   isActive ? "text-white" : "text-white/80 hover:text-white"
                 }`}
               >
@@ -604,7 +604,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   <span
                     className={`font-mono-tabular mt-1 text-[10px] shrink-0 transition-opacity ${
                       isActive
-                        ? "text-[#FA243C] opacity-100"
+                        ? "text-[#FF6B35] opacity-100"
                         : "text-neutral-500 opacity-0 group-hover:opacity-100"
                     }`}
                   >
@@ -633,7 +633,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
             immersive
               ? "rounded-2xl bg-transparent px-1 sm:px-4 py-16 lg:py-24 space-y-3.5"
-              : "rounded-xl bg-[#1C1C1E]/90 px-4 py-6 space-y-2.5"
+              : "rounded-xl bg-[#18181C]/90 px-4 py-6 space-y-2.5"
           }`}
         >
           {parsed.plainLines.map((line, idx) => {
@@ -644,7 +644,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 key={`plain_${idx}`}
                 ref={isActive ? (activeLineRef as unknown as React.RefObject<HTMLDivElement>) : undefined}
                 style={visualStyle}
-                className={`spitifi-lyric-line rounded-xl px-2 py-1 origin-left hover:!opacity-95 hover:!blur-none ${
+                className={`sonus-lyric-line rounded-xl px-2 py-1 origin-left hover:!opacity-95 hover:!blur-none ${
                   immersive
                     ? isActive
                       ? "text-xl sm:text-2xl lg:text-[26px] leading-[1.3] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.2)]"
@@ -662,14 +662,14 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       ) : (
         <div
           className={`flex flex-1 flex-col items-center justify-center rounded-2xl border border-white/10 p-6 text-center space-y-3 ${
-            immersive ? "bg-white/[0.04]" : "bg-[#1C1C1E]"
+            immersive ? "bg-white/[0.04]" : "bg-[#18181C]"
           }`}
         >
           <div>
             <p className="text-sm font-semibold text-neutral-200">
               Lirik belum tersedia untuk lagu ini.
             </p>
-            <p className="mt-1 text-xs text-[#8E8E93]">
+            <p className="mt-1 text-xs text-[#A1A1AA]">
               Lirik sinkron otomatis akan muncul saat tersedia dari katalog LRCLIB.
             </p>
           </div>
@@ -688,7 +688,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
 
       {isPlaying && parsed.isSynced && activeDisplayIndex >= 0 && (
         <div className="flex shrink-0 items-center justify-between text-[10px] text-white/55 px-1">
-          <span>Apple Music Live Sync</span>
+          <span>Sonus Live Sync</span>
           <span className="font-mono-tabular">
             {activeDisplayIndex + 1} / {displayItems.length}
           </span>

@@ -3,19 +3,20 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --aura-bg-base: #000000;
-    --aura-surface: #1c1c1e;
-    --aura-surface-hover: #2c2c2e;
-    --aura-accent: #fa243c;
-    --aura-accent-bright: #ff375f;
+    --sonus-bg-base: #09090b;
+    --sonus-surface: rgba(24, 24, 28, 0.78);
+    --sonus-surface-solid: #18181c;
+    --sonus-surface-hover: #242429;
+    --sonus-accent: #ff6b35;
+    --sonus-accent-coral: #f43f5e;
   }
 
   html,
   body,
   #root {
     min-height: 100%;
-    background-color: #000000;
-    color: #ffffff;
+    background-color: #09090b;
+    color: #fafafa;
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
@@ -27,22 +28,34 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Apple Music Dark Mode Surfaces */
+/* Obsidian Acoustic & Dark Glassmorphism Surfaces */
+.sonus-glass {
+  background-color: rgba(24, 24, 28, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .aura-surface {
-  background-color: #1c1c1e;
+  background-color: rgba(24, 24, 28, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .aura-surface-interactive {
-  background-color: #1c1c1e;
-  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  background-color: rgba(24, 24, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .aura-surface-interactive:hover {
-  background-color: #2c2c2e;
+  background-color: rgba(36, 36, 41, 0.88);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Crisp Apple Music Range Slider */
+/* Crisp Obsidian Range Slider */
 input[type="range"].aura-range {
   -webkit-appearance: none;
   appearance: none;
@@ -59,7 +72,7 @@ input[type="range"].aura-range::-webkit-slider-thumb {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: #ffffff;
+  background: #fafafa;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
   transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease;
 }
@@ -67,14 +80,14 @@ input[type="range"].aura-range::-webkit-slider-thumb {
 input[type="range"].aura-range:hover::-webkit-slider-thumb,
 input[type="range"].aura-range:active::-webkit-slider-thumb {
   transform: scale(1.22);
-  background: #fa243c;
+  background: #ff6b35;
 }
 
 input[type="range"].aura-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: #ffffff;
+  background: #fafafa;
   border: none;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
@@ -131,7 +144,7 @@ input[type="range"].aura-range::-moz-range-thumb {
   animation: aura-dot-pulse 1.35s ease-in-out 0.48s infinite;
 }
 
-@keyframes spitifi-eq-bounce {
+@keyframes sonus-eq-bounce {
   0%,
   100% {
     transform: scaleY(0.28);
@@ -141,24 +154,24 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-.spitifi-eq-bar {
+.sonus-eq-bar {
   transform-origin: bottom;
   will-change: transform;
 }
 
-.spitifi-eq-bar-1 {
-  animation: spitifi-eq-bounce 0.72s ease-in-out infinite;
+.sonus-eq-bar-1 {
+  animation: sonus-eq-bounce 0.72s ease-in-out infinite;
 }
 
-.spitifi-eq-bar-2 {
-  animation: spitifi-eq-bounce 0.58s ease-in-out 0.18s infinite;
+.sonus-eq-bar-2 {
+  animation: sonus-eq-bounce 0.58s ease-in-out 0.18s infinite;
 }
 
-.spitifi-eq-bar-3 {
-  animation: spitifi-eq-bounce 0.84s ease-in-out 0.34s infinite;
+.sonus-eq-bar-3 {
+  animation: sonus-eq-bounce 0.84s ease-in-out 0.34s infinite;
 }
 
-@keyframes spitifi-fade-up {
+@keyframes sonus-fade-up {
   from {
     opacity: 0;
     transform: translate3d(0, 8px, 0);
@@ -169,31 +182,31 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-.spitifi-fade-in {
-  animation: spitifi-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
+.sonus-fade-in {
+  animation: sonus-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.spitifi-smooth-transition {
-  transition-property: transform, opacity, background-color, color;
+.sonus-smooth-transition {
+  transition-property: transform, opacity, background-color, border-color, color;
   transition-duration: 280ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.spitifi-stage-layer {
+.sonus-stage-layer {
   transition-property: transform, opacity;
   transition-duration: 420ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 
-.spitifi-lyric-line {
+.sonus-lyric-line {
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.55s ease,
     filter 0.55s ease;
   will-change: transform, opacity, filter;
 }
 
-@keyframes spitifi-view-enter {
+@keyframes sonus-view-enter {
   from {
     opacity: 0;
     transform: translate3d(0, 10px, 0);
@@ -204,11 +217,11 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-.spitifi-view-enter {
-  animation: spitifi-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
+.sonus-view-enter {
+  animation: sonus-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes spitifi-blob-drift-a {
+@keyframes sonus-blob-drift-a {
   0% {
     transform: translate3d(-8%, -6%, 0) scale(1);
   }
@@ -220,7 +233,7 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-@keyframes spitifi-blob-drift-b {
+@keyframes sonus-blob-drift-b {
   0% {
     transform: translate3d(10%, 6%, 0) scale(1.05);
   }
@@ -232,7 +245,7 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-@keyframes spitifi-blob-drift-c {
+@keyframes sonus-blob-drift-c {
   0% {
     transform: translate3d(0%, 10%, 0) scale(0.96);
   }
@@ -244,39 +257,38 @@ input[type="range"].aura-range::-moz-range-thumb {
   }
 }
 
-.spitifi-blob-a {
-  animation: spitifi-blob-drift-a 19s ease-in-out infinite alternate;
+.sonus-blob-a {
+  animation: sonus-blob-drift-a 19s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-.spitifi-blob-b {
-  animation: spitifi-blob-drift-b 23s ease-in-out infinite alternate;
+.sonus-blob-b {
+  animation: sonus-blob-drift-b 23s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-.spitifi-blob-c {
-  animation: spitifi-blob-drift-c 27s ease-in-out infinite alternate;
+.sonus-blob-c {
+  animation: sonus-blob-drift-c 27s ease-in-out infinite alternate;
   will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spitifi-fade-in,
-  .spitifi-view-enter,
+  .sonus-fade-in,
+  .sonus-view-enter,
   .aura-dot-1,
   .aura-dot-2,
   .aura-dot-3,
-  .spitifi-eq-bar-1,
-  .spitifi-eq-bar-2,
-  .spitifi-eq-bar-3,
-  .spitifi-blob-a,
-  .spitifi-blob-b,
-  .spitifi-blob-c {
+  .sonus-eq-bar-1,
+  .sonus-eq-bar-2,
+  .sonus-eq-bar-3,
+  .sonus-blob-a,
+  .sonus-blob-b,
+  .sonus-blob-c {
     animation: none !important;
   }
-  .spitifi-lyric-line,
-  .spitifi-smooth-transition,
-  .spitifi-stage-layer {
+  .sonus-lyric-line,
+  .sonus-smooth-transition,
+  .sonus-stage-layer {
     transition-duration: 1ms !important;
   }
 }
-

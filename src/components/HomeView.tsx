@@ -98,7 +98,6 @@ interface HomeViewProps {
   onHideTrack: (trackId: string) => void;
   onResetHiddenTracks: () => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
-  onSelectArtist?: (artistName: string) => void;
 }
 
 const HomeViewInner: React.FC<HomeViewProps> = ({
@@ -136,7 +135,6 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   onHideTrack,
   onResetHiddenTracks,
   onAddTrackToPlaylist,
-  onSelectArtist,
 }) => {
   const [filter, setFilter] = useState<HomeFilter>("Semua");
   const [activeMoodHint, setActiveMoodHint] = useState<string | null>(null);
@@ -226,7 +224,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "House Music Essentials",
             description: "Deep House, Tropical House, dan Tech House pilihan resmi studio.",
             coverUrl: houseMusicTracks[0]?.coverUrl || moodBeatPulse,
-            creator: "Spitifi Club",
+            creator: "Sonus Club",
             badgeLabel: "House Music",
             colorHex: "#0D7377",
             tracks: houseMusicTracks,
@@ -244,7 +242,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "This Is GERXMVP",
             description: "Katalog lengkap ANGEL, Sigilkrush, VORTEXX, dan kolaborasi resmi GERXMVP.",
             coverUrl: angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
-            creator: "Spitifi Kurasi",
+            creator: "Sonus Kurasi",
             badgeLabel: "Playlist Artis",
             colorHex: "#4E1B2B",
             tracks: angelTracks,
@@ -262,7 +260,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "Top Hits Barat",
             description: "Rilisan Pop & Global populer resmi sesuai tangga lagu Spotify.",
             coverUrl: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
-            creator: "Spitifi Global",
+            creator: "Sonus Global",
             badgeLabel: "Playlist Kurasi",
             colorHex: "#7A1F4B",
             tracks: popBaratTracks,
@@ -280,7 +278,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "Indo Santai",
             description: "Hits Indonesia dan indie pilihan dari Pamungkas, Tulus, Hindia, hingga Bernadya.",
             coverUrl: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
-            creator: "Spitifi Indonesia",
+            creator: "Sonus Indonesia",
             badgeLabel: "Playlist Kurasi",
             colorHex: "#006450",
             tracks: indoSantaiTracks,
@@ -298,7 +296,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "Nge-Beat & Phonk Workout",
             description: "Trek berenergi tinggi untuk olahraga, lari, dan night drive.",
             coverUrl: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
-            creator: "Spitifi Workout",
+            creator: "Sonus Workout",
             badgeLabel: "Mix Energi",
             colorHex: "#1E3A2F",
             tracks: ngeBeatTracks,
@@ -316,7 +314,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             title: "Lagu Malam & R&B Chill",
             description: "R&B lembut dan nuansa malam tenang dari SZA, NIKI, Frank Ocean, hingga keshi.",
             coverUrl: malamTracks[0]?.coverUrl || moodCalmNight,
-            creator: "Spitifi Malam",
+            creator: "Sonus Malam",
             badgeLabel: "Chill Mix",
             colorHex: "#1E3264",
             tracks: malamTracks,
@@ -378,7 +376,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   );
 
   return (
-    <div className="spitifi-view-enter space-y-5 pb-6">
+    <div className="sonus-view-enter space-y-5 pb-6">
       {/* Top Filter Bar: Avatar + Filter Chips + Mobile 1-Tap EQ (First Fold on Mobile!) */}
       <div className="flex items-center gap-2">
         <button
@@ -407,8 +405,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 }}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-[#FA243C] text-white"
-                    : "bg-[#1C1C1E] text-white hover:bg-[#2C2C2E]"
+                    ? "bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] text-white shadow-sm shadow-[#FF6B35]/20"
+                    : "border border-white/[0.08] bg-[#18181C]/78 text-white backdrop-blur-md hover:bg-[#242429]"
                 }`}
               >
                 {f}
@@ -423,7 +421,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
             onClick={onOpenEQ}
             aria-label="Buka 5-Band Equalizer"
             title="5-Band Equalizer"
-            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1C1E] text-[#FA243C] hover:bg-[#2C2C2E] shrink-0"
+            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] bg-[#18181C]/78 text-[#FF6B35] hover:bg-[#242429] shrink-0"
           >
             <Sliders className="h-4 w-4" />
           </button>
@@ -436,11 +434,11 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {heroShowcaseTracks.length > 0 && (
         <section
           aria-label="Sorotan Resmi"
-          className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2E0A14] via-[#1C1C1E] to-black p-4 md:p-5 border border-white/10"
+          className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#2D1610] via-[#18181C]/90 to-[#09090B] p-4 md:p-5 border border-white/[0.08] backdrop-blur-xl"
         >
           <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
             {/* 3-Panel Studio Art Collage */}
-            <div className="relative flex h-28 md:h-36 w-full md:w-[280px] xl:w-[310px] shrink-0 overflow-hidden rounded-xl bg-[#1C1C1E] shadow-xl">
+            <div className="relative flex h-28 md:h-36 w-full md:w-[280px] xl:w-[310px] shrink-0 overflow-hidden rounded-xl bg-[#18181C] shadow-xl">
               {heroShowcaseTracks.map((item, idx) => (
                 <img
                   key={`hero_art_${item.id}_${idx}`}
@@ -453,7 +451,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   className="h-full w-1/3 object-cover border-r border-black/30 last:border-r-0"
                 />
               ))}
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent flex items-end p-2.5">
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#09090B]/80 via-[#09090B]/15 to-transparent flex items-end p-2.5">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-white">
                   Hits Original Pilihan
                 </p>
@@ -467,12 +465,12 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   alt={profile.username}
                   className="h-5 w-5 rounded-full object-cover"
                 />
-                <span className="font-bold text-white">Spitifi Studio</span>
+                <span className="font-bold text-[#FAFAFA]">Sonus Studio</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-neutral-400">Global &amp; Indonesia</span>
+                <span className="text-[#A1A1AA]">Global &amp; Indonesia</span>
               </div>
 
-              <h1 className="text-2xl xl:text-3xl font-black tracking-tight text-white">
+              <h1 className="text-2xl xl:text-3xl font-black tracking-tight text-[#FAFAFA]">
                 Top Hits Original
               </h1>
               <p className="text-xs sm:text-sm text-neutral-300 line-clamp-2">
@@ -483,7 +481,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onPlayTrack(curatedTracks[0] || liveReleaseTracks[0], curatedTracks)}
-                  className="rounded-full bg-[#FA243C] px-5 py-2 text-xs font-extrabold text-white hover:bg-[#FF375F] active:scale-95 spitifi-smooth-transition"
+                  className="rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-5 py-2 text-xs font-extrabold text-white shadow-lg shadow-[#FF6B35]/20 hover:opacity-95 active:scale-95 sonus-smooth-transition"
                 >
                   Dengarkan sekarang
                 </button>
@@ -493,7 +491,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                     const mixed = [...curatedTracks].sort(() => Math.random() - 0.5);
                     if (mixed.length > 0) onPlayTrack(mixed[0], mixed);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-[#FA243C] hover:bg-[#2C2C2E] active:scale-95 spitifi-smooth-transition"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-bold text-[#FF6B35] hover:bg-[#242429] active:scale-95 sonus-smooth-transition"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>Campur-Campur</span>
@@ -501,7 +499,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateTab("library")}
-                  className="rounded-full bg-[#1C1C1E] border border-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-[#2C2C2E] active:scale-95 spitifi-smooth-transition"
+                  className="rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-[#242429] active:scale-95 sonus-smooth-transition"
                 >
                   Koleksi Kamu
                 </button>
@@ -519,7 +517,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               key={sc.id}
               type="button"
               onClick={sc.onClick}
-              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-xl bg-[#1C1C1E] border border-white/[0.06] pr-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#2C2C2E] hover:shadow-lg"
+              className="flex h-12 items-center gap-2.5 overflow-hidden rounded-xl bg-[#18181C]/78 border border-white/[0.08] backdrop-blur-md pr-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242429] hover:shadow-lg"
             >
               <img
                 src={sc.cover}
@@ -529,9 +527,9 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
                 }}
-                className="h-12 w-12 object-cover shrink-0 bg-[#2C2C2E]"
+                className="h-12 w-12 object-cover shrink-0 bg-[#242429]"
               />
-              <span className="line-clamp-2 text-xs font-bold leading-tight text-white">
+              <span className="line-clamp-2 text-xs font-bold leading-tight text-[#FAFAFA]">
                 {sc.title}
               </span>
             </button>
@@ -556,10 +554,10 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onClick={onRefreshDynamicFeed}
                 disabled={isLoadingDynamicFeed}
                 title="Segarkan daftar lagu"
-                className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] border border-white/10 px-3 py-1 text-[11px] font-semibold text-neutral-200 hover:bg-[#2C2C2E] hover:text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-full bg-[#18181C]/78 border border-white/[0.08] px-3 py-1 text-[11px] font-semibold text-neutral-200 hover:bg-[#242429] hover:text-white disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-3 w-3 ${isLoadingDynamicFeed ? "animate-spin text-[#FA243C]" : ""}`}
+                  className={`h-3 w-3 ${isLoadingDynamicFeed ? "animate-spin text-[#FF6B35]" : ""}`}
                 />
                 <span>Segarkan</span>
               </button>
@@ -568,7 +566,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onPlayTrack(visibleReleaseList[0], visibleReleaseList)}
-                className="sm:hidden inline-flex items-center gap-1 rounded-full bg-[#FA243C] px-3 py-1 text-[11px] font-bold text-white"
+                className="sm:hidden inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-3 py-1 text-[11px] font-bold text-white"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span>Putar</span>
@@ -578,7 +576,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={onResetHiddenTracks}
-                className="inline-flex items-center gap-1 rounded-full bg-[#1C1C1E] border border-white/10 px-3 py-1 text-[11px] font-semibold text-neutral-300 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-full bg-[#18181C]/78 border border-white/[0.08] px-3 py-1 text-[11px] font-semibold text-neutral-300 hover:text-white"
               >
                 <RotateCcw className="h-3 w-3" />
                 <span>Pulihkan ({hiddenTrackIds.size})</span>
@@ -599,8 +597,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   onClick={() => onSelectGenreFeed(tab.key)}
                   className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? "bg-[#FA243C]/20 text-[#FA243C] border border-[#FA243C]/50"
-                      : "bg-[#1C1C1E] text-neutral-300 border border-white/10 hover:bg-[#2C2C2E] hover:text-white"
+                      ? "bg-[#FF6B35]/20 text-[#FF6B35] border border-[#FF6B35]/50"
+                      : "bg-[#18181C]/78 text-neutral-300 border border-white/[0.08] hover:bg-[#242429] hover:text-white"
                   }`}
                 >
                   {tab.label}
@@ -613,17 +611,17 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
         {(isLoadingCharts || isLoadingDynamicFeed) && visibleReleaseList.length === 0 ? (
           <div className="space-y-2">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-14 rounded-lg bg-[#1C1C1E]" />
+              <div key={i} className="h-14 rounded-lg bg-[#18181C]" />
             ))}
           </div>
         ) : visibleReleaseList.length === 0 ? (
-          <div className="rounded-xl bg-[#1C1C1E] border border-white/10 p-5 text-center">
+          <div className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-5 text-center backdrop-blur-md">
             <p className="text-sm font-semibold text-neutral-200">
               {filter === "Lagu Offline"
                 ? "Belum ada file audio lokal di perangkat"
                 : "Daftar lagu belum tersedia"}
             </p>
-            <p className="mt-1 text-xs text-neutral-400">
+            <p className="mt-1 text-xs text-[#A1A1AA]">
               {filter === "Lagu Offline"
                 ? "Buka tab Koleksi Kamu atau Cari untuk menambahkan file .mp3, .m4a, atau .flac."
                 : "Periksa koneksi internet atau coba pilih genre lain."}
@@ -651,7 +649,6 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   onSaveOffline={onSaveOffline}
                   onHideTrack={onHideTrack}
                   onAddTrackToPlaylist={onAddTrackToPlaylist}
-                  onSelectArtist={onSelectArtist}
                 />
               ))}
             </div>
@@ -662,7 +659,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   type="button"
                   onClick={onLoadMoreDynamicFeed}
                   disabled={isLoadingDynamicFeed}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#1C1C1E] border border-white/10 px-5 py-2 text-xs font-bold text-white hover:bg-[#FA243C] hover:border-[#FA243C] transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#18181C]/78 border border-white/[0.08] px-5 py-2 text-xs font-bold text-white hover:bg-[#FF6B35] hover:border-[#FF6B35] transition-colors disabled:opacity-60"
                 >
                   {isLoadingDynamicFeed ? (
                     <>
@@ -683,7 +680,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {recommendedList.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-extrabold tracking-tight text-white">
+            <h2 className="text-lg font-extrabold tracking-tight text-[#FAFAFA]">
               {activeMoodHint
                 ? `Direkomendasikan · ${activeMoodHint}`
                 : "Direkomendasikan Untukmu"}
@@ -692,7 +689,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveMoodHint(null)}
-                className="text-xs font-semibold text-[#FA243C] hover:underline"
+                className="text-xs font-semibold text-[#FF6B35] hover:underline"
               >
                 Lihat Semua
               </button>
@@ -716,7 +713,6 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
-                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -726,7 +722,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {/* Section 3: Sering Kamu Putar Baru-Baru Ini */}
       {recentTracksList.length > 0 && (
         <section className="space-y-2.5">
-          <h2 className="text-lg font-extrabold tracking-tight text-white">
+          <h2 className="text-lg font-extrabold tracking-tight text-[#FAFAFA]">
             {recentEntries.length > 0
               ? "Sering Kamu Putar Baru-Baru Ini"
               : "Hits Pilihan Hari Ini"}
@@ -749,7 +745,6 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
-                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>

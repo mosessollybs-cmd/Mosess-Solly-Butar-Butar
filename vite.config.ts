@@ -21,11 +21,11 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Spitifi',
-          short_name: 'Spitifi',
-          description: 'Spitifi — Hybrid Offline & Online Hi-Fi Music Player with 5-Band Equalizer & Live Lyrics.',
-          theme_color: '#000000',
-          background_color: '#000000',
+          name: 'Sonus',
+          short_name: 'Sonus',
+          description: 'Sonus — Pemutar musik hybrid offline & online Obsidian Acoustic dengan 5-Band Equalizer & Lirik Live.',
+          theme_color: '#09090B',
+          background_color: '#09090B',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -54,7 +54,7 @@ export default defineConfig(() => {
             {
               name: 'Putar Campur-Campur',
               short_name: 'Campur',
-              description: 'Acak cerdas lagu-lagu hits lintas genre di Spitifi',
+              description: 'Acak cerdas lagu-lagu resmi lintas genre di Sonus',
               url: '/?shortcut=campur',
               icons: [
                 {
@@ -67,7 +67,7 @@ export default defineConfig(() => {
             {
               name: 'Lagu yang Disukai',
               short_name: 'Disukai',
-              description: 'Buka koleksi lagu favoritmu di Spitifi',
+              description: 'Buka koleksi lagu favoritmu di Sonus',
               url: '/?shortcut=favorites',
               icons: [
                 {
@@ -80,7 +80,7 @@ export default defineConfig(() => {
             {
               name: 'Cari Musik',
               short_name: 'Cari',
-              description: 'Cari lagu resmi dan artis favorit tanpa batas',
+              description: 'Cari lagu resmi dan artis favorit tanpa batas di Sonus',
               url: '/?shortcut=search',
               icons: [
                 {
