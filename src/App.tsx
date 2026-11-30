@@ -163,6 +163,8 @@ export default function App() {
     ambientColor,
     settings,
     sleepRemaining,
+    sleepAtTrackEnd,
+    campurMode,
     analyserRef,
     ytContainerRef,
     subscribeTime,
@@ -177,11 +179,12 @@ export default function App() {
     setVolume,
     toggleShuffle,
     cycleRepeatMode,
+    toggleCampurMode,
     setEQPreset,
     setEQBand,
     toggleBassBoost,
-    toggleVisualizer,
     setSleepTimer,
+    setSleepAtTrackEnd,
   } = player;
 
   const isOnline = useOnlineStatus();
@@ -1896,7 +1899,7 @@ export default function App() {
         onLogout={handleLogoutSwitchProfile}
       />
 
-      {/* Full-Screen Now Playing Modal (strictly user-triggered via Mini-Player or Fullscreen button) */}
+      {/* Full-Screen Now Playing Modal (Apple Music Split-View) */}
       <FullScreenPlayerModal
         open={isNowPlayingOpen}
         initialTab={fullPlayerInitialTab}
@@ -1904,6 +1907,7 @@ export default function App() {
         track={currentTrack}
         queue={queue}
         queueIndex={queueIndex}
+        playlists={playlists}
         ambientColor={ambientColor}
         isPlaying={isPlaying}
         isLoading={isLoadingTrack}
@@ -1911,9 +1915,11 @@ export default function App() {
         audioMode={audioMode}
         audioStatusReason={audioStatusReason}
         duration={duration}
+        volume={settings.volume}
         settings={settings}
         sleepRemaining={sleepRemaining}
-        analyserRef={analyserRef}
+        sleepAtTrackEnd={sleepAtTrackEnd}
+        campurMode={campurMode}
         isFavorite={isCurrentFavorite}
         isOfflineSaved={isCurrentOfflineSaved}
         isDownloadingOffline={downloadingTrackId === currentTrack?.id}
@@ -1922,11 +1928,14 @@ export default function App() {
         onNext={nextTrack}
         onPrev={prevTrack}
         onSeek={seekTo}
+        onVolumeChange={setVolume}
         onToggleShuffle={toggleShuffle}
         onCycleRepeat={cycleRepeatMode}
-        onToggleVisualizer={toggleVisualizer}
+        onToggleCampurMode={toggleCampurMode}
         onSetSleepTimer={setSleepTimer}
+        onSetSleepAtTrackEnd={setSleepAtTrackEnd}
         onToggleFavorite={handleToggleFavorite}
+        onAddTrackToPlaylist={handleAddTrackToPlaylist}
         onHideAndSkip={handleHideAndSkip}
         onSaveOffline={handleSaveOfflineTrack}
         onSelectPreset={setEQPreset}

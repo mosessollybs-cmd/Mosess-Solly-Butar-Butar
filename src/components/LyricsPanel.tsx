@@ -26,6 +26,7 @@ interface LyricsPanelProps {
   duration: number;
   isPlaying: boolean;
   onSeek?: (seconds: number) => void;
+  immersive?: boolean;
 }
 
 export async function fetchLyricsWithVercelFallback(
@@ -114,8 +115,10 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   duration,
   isPlaying,
   onSeek,
+  immersive = false,
 }) => {
-  const [currentTime, setCurrentTime] = useState(0);
+  const [tapTime, setTapTime] = useState(0);
+  const [activeLineIdx, setActiveLineIdx] = useState(-1);
   const [liveDuration, setLiveDuration] = useState(duration);
   const [lyrics, setLyrics] = useState("");
   const [isEditing, setIsEditing] = useState(false);
@@ -130,23 +133,24 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const lastTrackIdRef = useRef<string | null>(null);
+  const currentTimeRef = useRef(0);
+  const activeLineIdxRef = useRef(-1);
+  const liveDurationRef = useRef(duration);
+  liveDurationRef.current = liveDuration;
+  const isTapSyncingRef = useRef(false);
+  isTapSyncingRef.current = isTapSyncing;
 
   useEffect(() => {
     setLiveDuration(duration);
   }, [duration]);
 
   useEffect(() => {
-    return subscribeTime((t, d) => {
-      setCurrentTime(t);
-      if (d > 0) setLiveDuration(d);
-    });
-  }, [subscribeTime]);
-
-  useEffect(() => {
     if (!track) {
       setLyrics("");
       setIsEditing(false);
       setIsTapSyncing(false);
+      setActiveLineIdx(-1);
+      activeLineIdxRef.current = -1;
       lastTrackIdRef.current = null;
       return;
     }
@@ -155,6 +159,8 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     setIsEditing(false);
     setIsTapSyncing(false);
     setAutoFollow(true);
+    setActiveLineIdx(-1);
+    activeLineIdxRef.current = -1;
 
     let mounted = true;
     const controller = new AbortController();
@@ -198,43 +204,85 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     );
   }, [parsed, liveDuration, track?.duration]);
 
-  const activeDisplayIndex = useMemo(() => {
-    if (!parsed.isSynced || displayItems.length === 0) return -1;
-    const target = currentTime + 0.15;
-    let active = -1;
-    for (let i = 0; i < displayItems.length; i++) {
-      if (displayItems[i].time <= target) {
-        active = i;
-      } else {
-        break;
+  const parsedRef = useRef(parsed);
+  parsedRef.current = parsed;
+  const displayItemsRef = useRef(displayItems);
+  displayItemsRef.current = displayItems;
+  const estimatePlainSyncRef = useRef(estimatePlainSync);
+  estimatePlainSyncRef.current = estimatePlainSync;
+  const trackDurationRef = useRef(track?.duration || 0);
+  trackDurationRef.current = track?.duration || 0;
+
+  const computeActiveIdx = (t: number, d: number): number => {
+    const p = parsedRef.current;
+    const items = displayItemsRef.current;
+    if (p.isSynced && items.length > 0) {
+      const target = t + 0.18;
+      let active = -1;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].time <= target) {
+          active = i;
+        } else {
+          break;
+        }
       }
+      return active;
     }
-    return active;
-  }, [parsed.isSynced, displayItems, currentTime]);
+    if (!p.isSynced && estimatePlainSyncRef.current && p.plainLines.length > 0) {
+      const totalDur = d > 0 ? d : liveDurationRef.current > 0 ? liveDurationRef.current : trackDurationRef.current;
+      if (totalDur <= 0 || t <= 0) return -1;
+      const ratio = Math.min(0.999, Math.max(0, t / totalDur));
+      return Math.floor(ratio * p.plainLines.length);
+    }
+    return -1;
+  };
 
-  const estimatedPlainIndex = useMemo(() => {
-    if (parsed.isSynced || !estimatePlainSync || parsed.plainLines.length === 0) return -1;
-    const totalDur = liveDuration > 0 ? liveDuration : track?.duration || 0;
-    if (totalDur <= 0 || currentTime <= 0) return -1;
-    const ratio = Math.min(0.999, Math.max(0, currentTime / totalDur));
-    return Math.floor(ratio * parsed.plainLines.length);
-  }, [parsed, estimatePlainSync, liveDuration, track?.duration, currentTime]);
+  useEffect(() => {
+    return subscribeTime((t, d) => {
+      currentTimeRef.current = t;
+      if (d > 0 && Math.abs(d - liveDurationRef.current) > 0.5) {
+        liveDurationRef.current = d;
+        setLiveDuration(d);
+      }
+      if (isTapSyncingRef.current) {
+        setTapTime(t);
+      }
+      const nextIdx = computeActiveIdx(t, d);
+      if (nextIdx !== activeLineIdxRef.current) {
+        activeLineIdxRef.current = nextIdx;
+        setActiveLineIdx(nextIdx);
+      }
+    });
+  }, [subscribeTime]);
 
-  const effectiveActiveIndex = parsed.isSynced ? activeDisplayIndex : estimatedPlainIndex;
+  useEffect(() => {
+    const nextIdx = computeActiveIdx(currentTimeRef.current, liveDurationRef.current);
+    if (nextIdx !== activeLineIdxRef.current) {
+      activeLineIdxRef.current = nextIdx;
+      setActiveLineIdx(nextIdx);
+    }
+  }, [parsed, displayItems, estimatePlainSync]);
+
+  const activeDisplayIndex = parsed.isSynced ? activeLineIdx : -1;
+  const estimatedPlainIndex = !parsed.isSynced ? activeLineIdx : -1;
+  const effectiveActiveIndex = activeLineIdx;
 
   useEffect(() => {
     if (!autoFollow || isEditing || isTapSyncing || effectiveActiveIndex < 0) return;
-    const container = containerRef.current;
-    const el = activeLineRef.current;
-    if (!container || !el) return;
-    const containerRect = container.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    const offsetWithin = elRect.top - containerRect.top + container.scrollTop;
-    const targetTop = Math.max(
-      0,
-      offsetWithin - container.clientHeight / 2 + el.clientHeight / 2
-    );
-    container.scrollTo({ top: targetTop, behavior: "smooth" });
+    const frameId = requestAnimationFrame(() => {
+      const container = containerRef.current;
+      const el = activeLineRef.current;
+      if (!container || !el) return;
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const offsetWithin = elRect.top - containerRect.top + container.scrollTop;
+      const targetTop = Math.max(
+        0,
+        offsetWithin - container.clientHeight / 2 + el.clientHeight / 2
+      );
+      container.scrollTo({ top: targetTop, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frameId);
   }, [effectiveActiveIndex, autoFollow, isEditing, isTapSyncing]);
 
   const handleSave = async (nextText?: string) => {
@@ -271,7 +319,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
 
   const stampCurrentTapLine = () => {
     if (!isTapSyncing || tapCursor >= tapStampedLines.length) return;
-    const stampedTime = Math.max(0, currentTime);
+    const stampedTime = Math.max(0, currentTimeRef.current);
     const updated = tapStampedLines.map((item, idx) =>
       idx === tapCursor ? { ...item, time: stampedTime } : item
     );
@@ -316,12 +364,57 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     );
   }
 
+  const getLineVisualStyle = (idx: number, activeIdx: number): React.CSSProperties => {
+    if (activeIdx < 0) {
+      return {
+        opacity: immersive ? 0.78 : 0.85,
+        filter: "blur(0px)",
+        transform: "translate3d(0, 0, 0) scale(1)",
+      };
+    }
+    const dist = Math.abs(idx - activeIdx);
+    if (dist === 0) {
+      return {
+        opacity: 1,
+        filter: "blur(0px)",
+        transform: immersive
+          ? "translate3d(0, 0, 0) scale(1.02)"
+          : "translate3d(0, 0, 0) scale(1.03)",
+      };
+    }
+    if (dist === 1) {
+      return {
+        opacity: immersive ? 0.52 : 0.48,
+        filter: immersive ? "blur(0.6px)" : "blur(0.8px)",
+        transform: "translate3d(0, 0, 0) scale(1)",
+      };
+    }
+    if (dist === 2) {
+      return {
+        opacity: immersive ? 0.32 : 0.34,
+        filter: immersive ? "blur(1.4px)" : "blur(1.4px)",
+        transform: "translate3d(0, 0, 0) scale(0.99)",
+      };
+    }
+    return {
+      opacity: immersive ? 0.2 : 0.25,
+      filter: immersive ? "blur(2.2px)" : "blur(1.8px)",
+      transform: "translate3d(0, 0, 0) scale(0.985)",
+    };
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col space-y-3">
+    <div className="flex h-full min-h-0 flex-col space-y-2.5">
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-sm font-bold text-white">{track.title}</h3>
+            <h3
+              className={`truncate font-bold text-white ${
+                immersive ? "text-xs uppercase tracking-[0.14em] text-white/75" : "text-sm"
+              }`}
+            >
+              {immersive ? "Lirik" : track.title}
+            </h3>
             {parsed.isSynced && !isEditing && !isTapSyncing && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#1ED760] shrink-0">
                 <Sparkles className="h-3 w-3" />
@@ -329,7 +422,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               </span>
             )}
           </div>
-          <p className="truncate text-xs text-neutral-400">{track.artist}</p>
+          {!immersive && <p className="truncate text-xs text-neutral-400">{track.artist}</p>}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -471,7 +564,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
             <div>
               <p className="text-xs font-bold text-[#1ED760]">Mode Rekam Waktu (Tap Sync)</p>
               <p className="font-mono-tabular text-[11px] text-neutral-400">
-                Posisi: {formatLrcTimestamp(currentTime)} · Baris {Math.min(tapCursor + 1, tapStampedLines.length)}/{tapStampedLines.length}
+                Posisi: {formatLrcTimestamp(tapTime)} · Baris {Math.min(tapCursor + 1, tapStampedLines.length)}/{tapStampedLines.length}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -521,11 +614,15 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
             onClick={stampCurrentTapLine}
             className="w-full shrink-0 rounded-full bg-[#1DB954] py-2.5 text-xs font-bold text-[#121212] hover:bg-[#1ED760] active:scale-[0.98] transition"
           >
-            Tandai Baris Ini ({formatLyricBadgeTime(currentTime)})
+            Tandai Baris Ini ({formatLyricBadgeTime(tapTime)})
           </button>
         </div>
       ) : isFetchingOnline ? (
-        <div className="flex flex-col items-center justify-center rounded-xl bg-[#181818] py-12 text-center">
+        <div
+          className={`flex flex-1 flex-col items-center justify-center rounded-xl py-12 text-center ${
+            immersive ? "bg-white/[0.04]" : "bg-[#181818]"
+          }`}
+        >
           <Loader2 className="h-6 w-6 animate-spin text-[#1DB954]" />
           <p className="mt-3 text-xs font-medium text-neutral-300">
             Mencari lirik sinkron (LRC) untuk {track.title}...
@@ -537,47 +634,55 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           ref={containerRef}
           onWheel={() => setAutoFollow(false)}
           onTouchStart={() => setAutoFollow(false)}
-          className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-xl bg-[#181818]/90 px-4 py-8 space-y-3"
+          style={
+            immersive
+              ? {
+                  WebkitMaskImage:
+                    "linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)",
+                  maskImage:
+                    "linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)",
+                }
+              : undefined
+          }
+          className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
+            immersive
+              ? "rounded-2xl bg-transparent px-1 sm:px-4 py-20 lg:py-28 space-y-4 sm:space-y-5"
+              : "rounded-xl bg-[#181818]/90 px-4 py-8 space-y-3"
+          }`}
         >
           {displayItems.map((item, idx) => {
             const isActive = idx === activeDisplayIndex;
+            const visualStyle = getLineVisualStyle(idx, activeDisplayIndex);
 
             if (item.kind === "instrumental") {
-              const span = Math.max(1, item.endTime - item.time);
-              const gapProgress = isActive
-                ? Math.max(0, Math.min(1, (currentTime - item.time) / span))
-                : 0;
               return (
                 <button
                   key={`inst_${idx}_${item.time}`}
                   ref={isActive ? activeLineRef : undefined}
                   type="button"
+                  style={visualStyle}
                   onClick={() => {
                     setAutoFollow(true);
                     onSeek?.(item.time);
                   }}
                   aria-label="Jeda instrumental"
-                  className={`flex w-full items-center justify-start gap-2.5 rounded-lg px-2 py-2.5 transition-all duration-300 ${
-                    isActive
-                      ? "opacity-100 scale-105 origin-left"
-                      : "opacity-35 blur-[1px] hover:opacity-80 hover:blur-none"
-                  }`}
+                  className="spitifi-lyric-line flex w-full items-center justify-start gap-2.5 rounded-lg px-2 py-2.5 origin-left hover:!opacity-90 hover:!blur-none"
                 >
-                  <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1.5">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.09] px-3.5 py-2">
                     <span
                       className={`h-2.5 w-2.5 rounded-full transition-colors ${
                         isActive && isPlaying ? "aura-dot-1 bg-white" : "bg-white/60"
-                      } ${isActive && gapProgress > 0.15 ? "bg-[#4ADE80]" : ""}`}
+                      }`}
                     />
                     <span
                       className={`h-2.5 w-2.5 rounded-full transition-colors ${
                         isActive && isPlaying ? "aura-dot-2 bg-white" : "bg-white/60"
-                      } ${isActive && gapProgress > 0.48 ? "bg-[#4ADE80]" : ""}`}
+                      }`}
                     />
                     <span
                       className={`h-2.5 w-2.5 rounded-full transition-colors ${
                         isActive && isPlaying ? "aura-dot-3 bg-white" : "bg-white/60"
-                      } ${isActive && gapProgress > 0.8 ? "bg-[#4ADE80]" : ""}`}
+                      }`}
                     />
                   </span>
                 </button>
@@ -589,34 +694,39 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 key={`sync_${idx}_${item.time}`}
                 ref={isActive ? activeLineRef : undefined}
                 type="button"
+                style={visualStyle}
                 onClick={() => {
                   setAutoFollow(true);
                   onSeek?.(item.time);
                 }}
-                className={`group flex w-full items-start justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-all duration-300 ease-out ${
-                  isActive
-                    ? "scale-[1.04] origin-left text-white opacity-100 blur-none"
-                    : "text-white/75 opacity-40 blur-[1.5px] hover:opacity-85 hover:blur-none hover:text-white"
+                className={`spitifi-lyric-line group flex w-full items-start justify-between gap-3 rounded-xl px-2 py-1.5 text-left origin-left hover:!opacity-95 hover:!blur-none ${
+                  isActive ? "text-white" : "text-white/80 hover:text-white"
                 }`}
               >
                 <span
-                  className={`leading-snug tracking-tight transition-all duration-300 ${
-                    isActive
-                      ? "text-lg sm:text-xl font-extrabold text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.22)]"
-                      : "text-base sm:text-[17px] font-bold"
+                  className={`tracking-tight transition-colors duration-300 ${
+                    immersive
+                      ? isActive
+                        ? "text-xl sm:text-2xl lg:text-[28px] leading-[1.26] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.22)]"
+                        : "text-lg sm:text-xl lg:text-[23px] leading-[1.32] font-bold"
+                      : isActive
+                      ? "text-lg sm:text-xl leading-snug font-extrabold text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.22)]"
+                      : "text-base sm:text-[17px] leading-snug font-bold"
                   }`}
                 >
                   {item.text}
                 </span>
-                <span
-                  className={`font-mono-tabular mt-1 text-[10px] shrink-0 transition-opacity ${
-                    isActive
-                      ? "text-[#1ED760] opacity-100"
-                      : "text-neutral-500 opacity-0 group-hover:opacity-100"
-                  }`}
-                >
-                  {formatLyricBadgeTime(item.time)}
-                </span>
+                {!immersive && (
+                  <span
+                    className={`font-mono-tabular mt-1 text-[10px] shrink-0 transition-opacity ${
+                      isActive
+                        ? "text-[#1ED760] opacity-100"
+                        : "text-neutral-500 opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
+                    {formatLyricBadgeTime(item.time)}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -626,20 +736,38 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           ref={containerRef}
           onWheel={() => setAutoFollow(false)}
           onTouchStart={() => setAutoFollow(false)}
-          className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-xl bg-[#181818]/90 px-4 py-6 space-y-2.5"
+          style={
+            immersive
+              ? {
+                  WebkitMaskImage:
+                    "linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)",
+                  maskImage:
+                    "linear-gradient(to bottom, transparent 0%, black 10%, black 88%, transparent 100%)",
+                }
+              : undefined
+          }
+          className={`aura-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${
+            immersive
+              ? "rounded-2xl bg-transparent px-1 sm:px-4 py-16 lg:py-24 space-y-3.5"
+              : "rounded-xl bg-[#181818]/90 px-4 py-6 space-y-2.5"
+          }`}
         >
           {parsed.plainLines.map((line, idx) => {
             const isActive = idx === estimatedPlainIndex;
+            const visualStyle = getLineVisualStyle(idx, estimatedPlainIndex);
             return (
               <div
                 key={`plain_${idx}`}
                 ref={isActive ? (activeLineRef as unknown as React.RefObject<HTMLDivElement>) : undefined}
-                className={`rounded-lg px-2 py-1 transition-all duration-300 ${
-                  isActive
-                    ? "scale-[1.04] origin-left text-lg font-extrabold text-white opacity-100 blur-none"
-                    : estimatedPlainIndex >= 0
-                    ? "text-base font-bold text-white/75 opacity-40 blur-[1.5px] hover:opacity-85 hover:blur-none"
-                    : "text-base font-semibold text-neutral-200"
+                style={visualStyle}
+                className={`spitifi-lyric-line rounded-xl px-2 py-1 origin-left hover:!opacity-95 hover:!blur-none ${
+                  immersive
+                    ? isActive
+                      ? "text-xl sm:text-2xl lg:text-[26px] leading-[1.3] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.2)]"
+                      : "text-lg sm:text-xl lg:text-[22px] leading-[1.35] font-bold text-white/80"
+                    : isActive
+                    ? "text-lg font-extrabold text-white"
+                    : "text-base font-bold text-white/80"
                 }`}
               >
                 {line}
@@ -648,12 +776,16 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
           })}
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-white/10 bg-[#181818] p-6 text-center space-y-3">
+        <div
+          className={`rounded-xl border border-dashed border-white/15 p-6 text-center space-y-3 ${
+            immersive ? "bg-white/[0.04]" : "bg-[#181818]"
+          }`}
+        >
           <div>
             <p className="text-sm font-semibold text-neutral-200">
               Lirik belum tersedia untuk lagu ini.
             </p>
-            <p className="mt-1 text-xs text-neutral-500">
+            <p className="mt-1 text-xs text-neutral-400">
               Tempel lirik LRC atau teks biasa untuk menyimpannya secara offline di perangkatmu.
             </p>
           </div>
@@ -662,7 +794,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void handleRefreshOnline()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#282828] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#333333] transition"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 transition"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Cari Lirik</span>

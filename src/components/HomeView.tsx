@@ -375,7 +375,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   );
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="spitifi-view-enter space-y-5 pb-6">
       {/* Top Filter Bar: Avatar + Filter Chips + Mobile 1-Tap EQ (First Fold on Mobile!) */}
       <div className="flex items-center gap-2">
         <button
@@ -476,18 +476,29 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 {heroShowcaseTracks.map((t) => `${t.artist} - ${t.title}`).join(" · ")}
               </p>
 
-              <div className="pt-1 flex items-center gap-2.5">
+              <div className="pt-1 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => onPlayTrack(curatedTracks[0] || liveReleaseTracks[0], curatedTracks)}
-                  className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-extrabold text-[#121212] hover:bg-[#1ED760] transition-colors"
+                  className="rounded-full bg-[#1DB954] px-5 py-2 text-xs font-extrabold text-[#121212] hover:bg-[#1ED760] active:scale-95 spitifi-smooth-transition"
                 >
                   Dengarkan sekarang
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    const mixed = [...curatedTracks].sort(() => Math.random() - 0.5);
+                    if (mixed.length > 0) onPlayTrack(mixed[0], mixed);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-[#1ED760] hover:bg-[#303030] active:scale-95 spitifi-smooth-transition"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Campur-Campur</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigateTab("library")}
-                  className="rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-white hover:bg-[#303030] transition-colors"
+                  className="rounded-full bg-[#242424] px-4 py-2 text-xs font-bold text-white hover:bg-[#303030] active:scale-95 spitifi-smooth-transition"
                 >
                   Koleksi Kamu
                 </button>

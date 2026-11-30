@@ -245,7 +245,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-6">
+    <div className="spitifi-view-enter space-y-5 pb-6">
       <input
         ref={fileInputRef}
         type="file"

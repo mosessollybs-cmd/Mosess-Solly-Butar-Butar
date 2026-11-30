@@ -9,7 +9,6 @@ import {
   X,
 } from "lucide-react";
 import type { AudioSettings, EQPresetName, Track } from "../types/music";
-import { AudioVisualizer } from "./AudioVisualizer";
 import { EqualizerPanel } from "./EqualizerPanel";
 import { QueuePanel } from "./QueuePanel";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
@@ -65,7 +64,6 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   audioStatusReason,
   duration,
   settings,
-  analyserRef,
   isFavorite,
   subscribeTime,
   onToggleFavorite,
@@ -250,7 +248,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             <img
               src={DEFAULT_COVER_IMAGE}
               alt="Spitifi"
-              className="mx-auto h-36 w-36 rounded-xl object-cover shadow-lg"
+              className="mx-auto h-36 w-36 rounded-xl object-cover object-center shadow-lg"
             />
             <p className="pt-2 text-sm font-bold text-white">Siap Memutar</p>
             <p className="text-xs text-neutral-400">
@@ -273,7 +271,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
                 }}
-                className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                className="aspect-square w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.02]"
               />
             </button>
 
@@ -290,11 +288,6 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                 <p className="truncate text-xs font-medium text-neutral-400">
                   {track.artist}
                 </p>
-                {audioStatusReason && (
-                  <p className="mt-1 truncate text-[11px] font-medium text-amber-300">
-                    {audioStatusReason}
-                  </p>
-                )}
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
@@ -322,24 +315,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
               </div>
             </div>
 
-            {/* Live Bass & Frequency Spectrum Card */}
-            {settings.visualizerEnabled && (
-              <div className="rounded-xl bg-[#181818] p-3 space-y-1.5 border border-white/[0.05]">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-neutral-400">
-                  <span>Spektrum Bass &amp; Audio</span>
-                  <span className="text-[#1ED760]">{settings.eqPreset}</span>
-                </div>
-                <AudioVisualizer
-                  analyserRef={analyserRef}
-                  isPlaying={isPlaying}
-                  enabled={settings.visualizerEnabled}
-                  isYouTube={isUsingIframe}
-                  compact
-                />
-              </div>
-            )}
-
-            {/* Spotify-Style Warm Lyrics Preview Card */}
+            {/* Warm Lyrics Preview Card */}
             <div
               style={{
                 background: `linear-gradient(160deg, ${ambientColor || "#4E2E0B"} 0%, #241908 100%)`,

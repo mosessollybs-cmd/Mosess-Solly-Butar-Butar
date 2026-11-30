@@ -161,15 +161,60 @@ input[type="range"].aura-range::-moz-range-thumb {
 @keyframes spitifi-fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .spitifi-fade-in {
-  animation: spitifi-fade-up 190ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: spitifi-fade-up 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.spitifi-smooth-transition {
+  transition-property: transform, opacity, background-color, color;
+  transition-duration: 280ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spitifi-lyric-line {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.55s ease,
+    filter 0.55s ease;
+  will-change: transform, opacity, filter;
+}
+
+@keyframes spitifi-view-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.spitifi-view-enter {
+  animation: spitifi-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spitifi-fade-in,
+  .spitifi-view-enter,
+  .aura-dot-1,
+  .aura-dot-2,
+  .aura-dot-3,
+  .spitifi-eq-bar-1,
+  .spitifi-eq-bar-2,
+  .spitifi-eq-bar-3 {
+    animation: none !important;
+  }
+  .spitifi-lyric-line,
+  .spitifi-smooth-transition {
+    transition-duration: 1ms !important;
+  }
 }
 

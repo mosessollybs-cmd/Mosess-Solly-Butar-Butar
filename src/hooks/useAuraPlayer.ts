@@ -224,7 +224,14 @@ export function useAuraPlayer(
   const [ambientColor, setAmbientColor] = useState<string>("#1E3A2F");
   const [sleepRemaining, setSleepRemaining] = useState<number | null>(null);
   const [sleepTotalMinutes, setSleepTotalMinutes] = useState<number | null>(null);
+  const [sleepAtTrackEnd, setSleepAtTrackEndState] = useState(false);
+  const [campurMode, setCampurMode] = useState(false);
   const [isUsingIframe, setIsUsingIframe] = useState(false);
+
+  const sleepAtTrackEndRef = useRef(false);
+  sleepAtTrackEndRef.current = sleepAtTrackEnd;
+  const campurModeRef = useRef(false);
+  campurModeRef.current = campurMode;
 
   const currentTimeRef = useRef(0);
   const durationRef = useRef(0);
@@ -595,7 +602,8 @@ export function useAuraPlayer(
           seed,
           excludeIds,
           excludeTitles,
-          ctrl.signal
+          ctrl.signal,
+          campurModeRef.current
         );
         if (ctrl.signal.aborted || radioTracks.length === 0) return;
 
@@ -795,6 +803,13 @@ export function useAuraPlayer(
 
   const advanceTrack = useCallback(
     (fromAutoEnded: boolean) => {
+      if (fromAutoEnded && sleepAtTrackEndRef.current) {
+        setSleepAtTrackEndState(false);
+        sleepAtTrackEndRef.current = false;
+        setIsPlaying(false);
+        return;
+      }
+
       const list = queueRef.current;
       if (list.length === 0) return;
 
@@ -807,12 +822,15 @@ export function useAuraPlayer(
         return;
       }
 
-      if (shuffle && list.length > 1) {
+      if ((shuffle || campurModeRef.current) && list.length > 1) {
         let randomIdx = idx;
         while (randomIdx === idx) {
           randomIdx = Math.floor(Math.random() * list.length);
         }
         void loadAndPlayIndex(randomIdx, list);
+        if (campurModeRef.current && smartRadioSeedRef.current) {
+          void refillSmartRadioIfNeeded(list[randomIdx], list, false);
+        }
         return;
       }
 
@@ -1212,6 +1230,8 @@ export function useAuraPlayer(
 
   const setSleepTimer = useCallback((minutes: number | null) => {
     const graph = graphRef.current;
+    setSleepAtTrackEndState(false);
+    sleepAtTrackEndRef.current = false;
     if (minutes === null) {
       setSleepRemaining(null);
       setSleepTotalMinutes(null);
@@ -1224,6 +1244,30 @@ export function useAuraPlayer(
     setSleepTotalMinutes(minutes);
     setSleepRemaining(minutes * 60);
   }, []);
+
+  const setSleepAtTrackEnd = useCallback((enabled: boolean) => {
+    const graph = graphRef.current;
+    if (enabled) {
+      setSleepRemaining(null);
+      setSleepTotalMinutes(null);
+      if (graph.gainNode) {
+        graph.gainNode.gain.value = settingsRef.current.volume;
+      }
+      graph.fallbackAudio.volume = settingsRef.current.volume;
+    }
+    sleepAtTrackEndRef.current = enabled;
+    setSleepAtTrackEndState(enabled);
+  }, []);
+
+  const toggleCampurMode = useCallback(() => {
+    const next = !campurModeRef.current;
+    campurModeRef.current = next;
+    setCampurMode(next);
+    if (next && currentTrackRef.current) {
+      smartRadioSeedRef.current = currentTrackRef.current;
+      void refillSmartRadioIfNeeded(currentTrackRef.current, queueRef.current, false);
+    }
+  }, [refillSmartRadioIfNeeded]);
 
   const addToQueue = useCallback((track: Track) => {
     setQueue((prev) => {
@@ -1355,6 +1399,8 @@ export function useAuraPlayer(
     settings,
     sleepRemaining,
     sleepTotalMinutes,
+    sleepAtTrackEnd,
+    campurMode,
     analyserRef,
     ytContainerRef,
     subscribeTime,
@@ -1371,10 +1417,12 @@ export function useAuraPlayer(
     setVolume,
     toggleShuffle,
     cycleRepeatMode,
+    toggleCampurMode,
     setEQPreset,
     setEQBand,
     toggleBassBoost,
     toggleVisualizer,
     setSleepTimer,
+    setSleepAtTrackEnd,
   };
 }

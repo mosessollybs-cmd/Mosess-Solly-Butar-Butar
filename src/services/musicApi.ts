@@ -128,7 +128,7 @@ export function upgradeArtworkToHD(url?: string): string {
     out = `https://${out.slice(7)}`;
   }
   if (/mzstatic\.com/i.test(out)) {
-    return out.replace(/\d{2,4}x\d{2,4}(bb|cc|sr)?/i, "800x800bb");
+    return out.replace(/\d{2,4}x\d{2,4}(bb|cc|sr)?/i, "1000x1000bb");
   }
   if (/audius/i.test(out) && /(150x150|480x480)\.jpg/i.test(out)) {
     return out.replace(/(150x150|480x480)\.jpg/i, "1000x1000.jpg");
@@ -137,7 +137,7 @@ export function upgradeArtworkToHD(url?: string): string {
     return out.replace(/\/(default|mqdefault)\.jpg/i, "/hqdefault.jpg");
   }
   if (/=w\d+-h\d+/i.test(out)) {
-    return out.replace(/=w\d+-h\d+[^&?]*/i, "=w800-h800-l90-rj");
+    return out.replace(/=w\d+-h\d+[^&?]*/i, "=w1000-h1000-l90-rj");
   }
   return out;
 }
@@ -156,7 +156,7 @@ function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boo
   const allowNoise = /karaoke|instrumental|8d|ringtone|ai cover/.test(q);
   if (
     !allowNoise &&
-    /ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke\s*version|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore\s*edit|tiktok\s*compilation|podcast\s*episode/i.test(
+    /ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore|slowed\s*(\+|&|and)\s*reverb|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin)\s*cover|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg\s*remix/i.test(
       combined
     )
   ) {
@@ -836,11 +836,11 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
   ],
   "global-pop-rnb": [
     "The Weeknd SZA",
-    "Sabrina Carpenter Billie Eilish",
-    "Bruno Mars Ariana Grande",
+    "A$AP Rocky Frank Ocean",
+    "Mac DeMarco Billie Eilish",
+    "Sabrina Carpenter Bruno Mars",
     "Kendrick Lamar Drake",
-    "Dua Lipa Olivia Rodrigo",
-    "Frank Ocean Daniel Caesar",
+    "Ariana Grande Daniel Caesar",
   ],
   "phonk-electronic": [
     "GERXMVP",
@@ -859,10 +859,10 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
     "Club House Dance Mix",
   ],
   "chill-night": [
+    "Frank Ocean Mac DeMarco",
     "NIKI keshi Joji",
-    "Late Night Drive R&B",
     "Steve Lacy Giveon",
-    "Lo-Fi Chill Beats",
+    "Late Night Drive R&B",
     "Cigarettes After Sex Men I Trust",
     "Midnight Soul Acoustic",
   ],
@@ -1041,7 +1041,7 @@ export async function fetchHomePopularTracks(signal?: AbortSignal): Promise<{
 }> {
   const seedsToEnrich = CURATED_TOP_HITS_ORIGINAL.map((seed, idx) => ({ seed, idx }))
     .filter(({ seed }) => !seed.coverUrl)
-    .slice(0, 32);
+    .slice(0, 65);
 
   const [trendingRes, indoRes1, indoRes2, globalRes, ...artEnrichments] =
     await Promise.all([
@@ -1164,43 +1164,68 @@ const RADIO_SEEDS_INDO = [
 
 const RADIO_SEEDS_GLOBAL = [
   "The Weeknd",
+  "A$AP Rocky",
+  "Frank Ocean",
+  "Mac DeMarco",
   "Bruno Mars",
   "SZA",
   "Kendrick Lamar",
   "Dua Lipa",
   "Billie Eilish",
-  "Frank Ocean",
   "Daniel Caesar",
   "GERXMVP",
   "Sabrina Carpenter",
+];
+
+const RADIO_SEEDS_CAMPUR = [
+  "Tulus",
+  "A$AP Rocky",
+  "Frank Ocean",
+  "Mac DeMarco",
+  "The Weeknd",
+  "Disclosure",
+  "Hindia",
+  "Fred again",
+  "SZA",
+  "GERXMVP",
+  "Bernadya",
+  "Bruno Mars",
+  "Calvin Harris",
+  "NIKI",
+  "Kendrick Lamar",
 ];
 
 /**
  * Smart Auto-Play Radio Queue:
  * Generates diverse full-length tracks from different artists/vibes so hitting Next
  * or finishing a track NEVER gets stuck repeating a single searched title.
+ * When `campurMode` is active, blends genres & regions freely (Campur-Campur).
  */
 export async function fetchSmartRadioTracks(
   seedTrack: Track,
   excludeIds: Set<string>,
   excludeTitles: string[] = [],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  campurMode = false
 ): Promise<Track[]> {
   const seedText = `${seedTrack.title} ${seedTrack.artist} ${seedTrack.genre || ""} ${
     seedTrack.moodCategory || ""
   }`.toLowerCase();
 
   const isIndoVibe =
-    seedTrack.moodCategory === "Indo Santai" ||
-    /pamungkas|tulus|hindia|bernadya|mahalini|juicy|fourtwnty|kunto|sal priadi|feast|indonesia|kenangan|hati|bone|evaluasi|lantas|sial/.test(
-      seedText
-    );
+    !campurMode &&
+    (seedTrack.moodCategory === "Indo Santai" ||
+      /pamungkas|tulus|hindia|bernadya|mahalini|juicy|fourtwnty|kunto|sal priadi|feast|indonesia|kenangan|hati|bone|evaluasi|lantas|sial/.test(
+        seedText
+      ));
 
-  const pool = isIndoVibe
+  const pool = campurMode
+    ? RADIO_SEEDS_CAMPUR.filter((artist) => !seedText.includes(artist.toLowerCase()))
+    : isIndoVibe
     ? RADIO_SEEDS_INDO.filter((artist) => !seedText.includes(artist.toLowerCase()))
     : RADIO_SEEDS_GLOBAL.filter((artist) => !seedText.includes(artist.toLowerCase()));
 
-  const shuffledSeeds = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+  const shuffledSeeds = [...pool].sort(() => Math.random() - 0.5).slice(0, campurMode ? 4 : 3);
 
   const [trendingRes, ...seedResults] = await Promise.all([
     fetchAudiusJson(`/v1/tracks/trending?app_name=Spitifi&limit=18`, signal).catch(
