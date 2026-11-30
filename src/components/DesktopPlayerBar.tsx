@@ -20,6 +20,7 @@ import {
 import type { RepeatMode, Track } from "../types/music";
 import { formatTime } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { ArtistLinks } from "./ArtistLinks";
 
 interface ProgressScrubberProps {
   track: Track | null;
@@ -95,6 +96,7 @@ interface DesktopPlayerBarProps {
   onToggleRightSidebar?: () => void;
   onOpenFullPlayer: () => void;
   onOpenFullTab: (tab: "lyrics" | "eq" | "queue") => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
@@ -119,6 +121,7 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
   onToggleRightSidebar,
   onOpenFullPlayer,
   onOpenFullTab,
+  onSelectArtist,
 }) => {
   return (
     <footer className="hidden lg:grid grid-cols-12 items-center gap-4 border-t border-white/10 bg-[#1C1C1E]/85 backdrop-blur-xl px-4 py-2.5 shrink-0">
@@ -154,9 +157,13 @@ const DesktopPlayerBarInner: React.FC<DesktopPlayerBarProps> = ({
           >
             {track ? track.title : "Siap Memutar Musik"}
           </button>
-          <p className="truncate text-xs text-[#8E8E93]">
-            {track ? track.artist : "Pilih lagu di Home, Cari, atau Koleksi Kamu"}
-          </p>
+          <div className="truncate text-xs text-[#8E8E93]">
+            {track ? (
+              <ArtistLinks artist={track.artist} onSelectArtist={onSelectArtist} />
+            ) : (
+              "Pilih lagu di Home, Cari, atau Koleksi Kamu"
+            )}
+          </div>
         </div>
 
         {track && (

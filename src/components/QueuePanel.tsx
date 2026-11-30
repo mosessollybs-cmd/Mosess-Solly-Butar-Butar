@@ -3,6 +3,7 @@ import { ListOrdered, Play, Trash2, X } from "lucide-react";
 import type { Track } from "../types/music";
 import { formatTime } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { ArtistLinks } from "./ArtistLinks";
 
 interface QueuePanelProps {
   queue: Track[];
@@ -10,6 +11,7 @@ interface QueuePanelProps {
   onSelectIndex: (track: Track) => void;
   onRemoveIndex: (idx: number) => void;
   onClearQueue: () => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 export const QueuePanel: React.FC<QueuePanelProps> = ({
@@ -18,6 +20,7 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
   onSelectIndex,
   onRemoveIndex,
   onClearQueue,
+  onSelectArtist,
 }) => {
   return (
     <div className="flex h-full flex-col">
@@ -82,32 +85,32 @@ export const QueuePanel: React.FC<QueuePanelProps> = ({
                     className="h-full w-full object-cover object-center"
                   />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectIndex(track)}
-                  className="min-w-0 flex-1 text-left"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <p
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectIndex(track)}
+                    className="flex max-w-full items-center gap-1.5 text-left"
+                  >
+                    <span
                       className={`truncate text-xs font-semibold ${
                         isCurrent ? "text-[#FA243C]" : "text-white"
                       }`}
                     >
                       {track.title}
-                    </p>
+                    </span>
                     {track.isExplicit && (
                       <span className="inline-flex h-[13px] min-w-[13px] shrink-0 items-center justify-center rounded-[3px] bg-white/20 px-1 text-[8px] font-bold leading-none text-neutral-300">
                         E
                       </span>
                     )}
-                  </div>
-                  <p className="truncate text-[11px] text-[#8E8E93]">
-                    {track.artist}
+                  </button>
+                  <div className="truncate text-[11px] text-[#8E8E93]">
+                    <ArtistLinks artist={track.artist} onSelectArtist={onSelectArtist} />
                     <span className="font-mono-tabular">
                       {track.duration ? ` · ${formatTime(track.duration)}` : ""}
                     </span>
-                  </p>
-                </button>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => onRemoveIndex(idx)}

@@ -149,20 +149,46 @@ function getAudiusArtworkHD(artwork?: AudiusTrackItem["artwork"]): string {
   return upgradeArtworkToHD(raw) || DEFAULT_COVER_IMAGE;
 }
 
-function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boolean {
-  const combined = `${title} ${uploader}`.toLowerCase();
-  if (/gerxmvp|say3am/.test(combined)) return true;
+const JUNK_SPAM_PATTERN =
+  /free\s*download|unofficial(?:\s*song|\s*audio|\s*release)?|unfinished(?:\s*song|\s*demo)?|unreleased\s*(?:snippet|leak|version)|leaked\s*(?:song|audio)|full\s*leak|\bisrc\b|\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b|no\s*copyright|royalty\s*free|ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin|bass|flute)\s*cover|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg\s*remix|reupload|how\s*to\s*play|song\s*reaction|music\s*tutorial|\b(?:mp3|wav|flac)\s*download\b|test\s*track\s*\d*/i;
 
+export function isCleanMusicResult(title: string, uploader: string, rawQuery = ""): boolean {
+  const rawCombined = `${title} ${uploader}`;
+  const combined = rawCombined.toLowerCase();
   const q = rawQuery.toLowerCase();
-  const allowNoise = /karaoke|instrumental|8d|ringtone|ai cover/.test(q);
+
+  // Always reject obvious ISRC dumps, "Free Download", "Unofficial", "Unfinished", type beats, etc.
   if (
-    !allowNoise &&
-    /ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup\s*mix|nightcore|slowed\s*(\+|&|and)\s*reverb|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin)\s*cover|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg\s*remix/i.test(
+    /\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b/.test(rawCombined) ||
+    /free\s*download|unofficial|unfinished|type\s*beat|\bisrc\b|ringtone|karaoke|reupload|ai\s*cover|suno\s*ai|udio\s*ai|no\s*copyright|royalty\s*free|test\s*track/i.test(
       combined
     )
   ) {
+    const allowExplicitSpamSearch = /karaoke|instrumental|8d|ringtone/.test(q);
+    if (!allowExplicitSpamSearch) return false;
+  }
+
+  // Whitelist legitimate GERXMVP / SAY3AM studio releases (including official SPED UP / SLOWED)
+  if (/gerxmvp|say3am/.test(combined)) return true;
+
+  const allowNoise = /karaoke|instrumental|8d|ringtone|ai cover|nightcore/.test(q);
+  if (!allowNoise && JUNK_SPAM_PATTERN.test(combined)) {
     return false;
   }
+
+  // Block unofficial slowed + reverb uploads unless user explicitly asked for slowed/reverb
+  if (
+    !/slowed|reverb/.test(q) &&
+    /slowed\s*(\+|&|and|n)\s*reverb/i.test(combined)
+  ) {
+    return false;
+  }
+
+  // Reject bare filenames like "IMG_1234" or track titles with raw extensions
+  if (/\.(mp3|wav|m4a|flac|aac|ogg)$/i.test(title.trim())) {
+    return false;
+  }
+
   return true;
 }
 
@@ -225,20 +251,92 @@ function titlesTooSimilar(a: string, b: string): boolean {
   return overlap / Math.min(tokA.length, tokB.size) >= 0.7;
 }
 
-function artistsShareTokens(a: string, b: string): boolean {
-  const normA = a
+export function artistsShareTokens(a: string, b: string): boolean {
+  const normFullA = a.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normFullB = b.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!normFullA || !normFullB) return false;
+  if (
+    normFullA === normFullB ||
+    (normFullA.length >= 4 && normFullB.includes(normFullA)) ||
+    (normFullB.length >= 4 && normFullA.includes(normFullB))
+  ) {
+    return true;
+  }
+
+  const tokA = a
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 3);
-  const normB = b
+    .filter((w) => w.length >= 2 && !["the", "and", "feat", "with"].includes(w));
+  const tokB = b
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 3);
-  if (normA.length === 0 || normB.length === 0) return false;
-  const setB = new Set(normB);
-  return normA.some((tok) => setB.has(tok));
+    .filter((w) => w.length >= 2 && !["the", "and", "feat", "with"].includes(w));
+  if (tokA.length === 0 || tokB.length === 0) return false;
+  const setB = new Set(tokB);
+  return tokA.some((tok) => setB.has(tok));
+}
+
+function hasVersionMismatch(candidateTitle: string, targetTitle: string): boolean {
+  const cand = candidateTitle.toLowerCase();
+  const targ = targetTitle.toLowerCase();
+  const modifiers = [
+    "sped up",
+    "slowed",
+    "remix",
+    "cover",
+    "karaoke",
+    "instrumental",
+    "live",
+    "acoustic",
+    "nightcore",
+    "8d",
+    "reverb",
+    "parody",
+  ];
+  for (const mod of modifiers) {
+    if (cand.includes(mod) && !targ.includes(mod)) {
+      return true;
+    }
+  }
+  if (targ.includes("sped up") && !cand.includes("sped up")) return true;
+  if (targ.includes("slowed") && !cand.includes("slowed")) return true;
+  return false;
+}
+
+function scoreAudioResolutionCandidate(candidate: Track, target: Track): number {
+  const titleMatch = titlesTooSimilar(candidate.title, target.title);
+  if (!titleMatch) return -999;
+
+  if (hasVersionMismatch(candidate.title, target.title)) return -999;
+
+  const combinedCand = `${candidate.artist} ${candidate.title}`;
+  const artistMatch =
+    artistsShareTokens(candidate.artist, target.artist) ||
+    artistsShareTokens(combinedCand, target.artist);
+  if (!artistMatch) return -999;
+
+  let score = 40;
+  const normCandTitle = candidate.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normTargetTitle = target.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (normCandTitle === normTargetTitle) score += 35;
+
+  if (artistsShareTokens(candidate.artist, target.artist)) score += 35;
+  if (/topic|official/i.test(`${candidate.album} ${candidate.artist} ${candidate.title}`)) {
+    score += 30;
+  }
+
+  if (target.duration >= 45 && candidate.duration >= 45) {
+    const diff = Math.abs(target.duration - candidate.duration);
+    if (diff > 55) return -999;
+    if (diff <= 6) score += 60;
+    else if (diff <= 15) score += 35;
+    else if (diff <= 30) score += 10;
+    else score -= 25;
+  }
+
+  return score;
 }
 
 function inferMoodCategory(genre?: string, hint = ""): OnlineGenreCategory {
@@ -717,7 +815,7 @@ export async function searchFullTracks(
 
 /**
  * Resolves a ChartTrack, iTunes metadata track, or unstreamed Track into a full-duration
- * playable track (never 30-second previews).
+ * playable track matching the exact original Title + Artist + Duration (never wrong covers/songs).
  */
 export async function resolveFullTrackStream(
   track: Track,
@@ -731,80 +829,131 @@ export async function resolveFullTrackStream(
     return track;
   }
 
-  const query = track.searchQuery || `${track.title} ${track.artist}`;
+  const baseQuery = track.searchQuery || `${track.title} ${track.artist}`;
+  const officialQuery = `${track.title} ${track.artist} official audio`.trim();
   const isSpecialYouTubeArtist = /gerxmvp|say3am/i.test(track.artist);
 
+  // 1. Check Audius only when candidate strictly matches BOTH original Title & Artist & Duration
   if (!isSpecialYouTubeArtist) {
     const audiusResp = await fetchAudiusJson(
-      `/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=Spitifi&limit=8`,
+      `/v1/tracks/search?query=${encodeURIComponent(baseQuery)}&app_name=Spitifi&limit=10`,
       signal
     ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] }));
 
     const audiusCandidates = audiusResp.data
-      .map((item) => mapAudiusTrack(item, audiusResp.host, query))
+      .map((item) => mapAudiusTrack(item, audiusResp.host, baseQuery))
       .filter((t): t is Track => Boolean(t));
 
-    if (audiusCandidates.length > 0) {
-      const exactMatch =
-        audiusCandidates.find(
-          (c) =>
-            titlesTooSimilar(c.title, track.title) &&
-            (artistsShareTokens(c.artist, track.artist) || !track.youtubeId)
-        ) || (!track.youtubeId && !track.id.startsWith("itunes_") ? audiusCandidates[0] : undefined);
+    const scoredAudius = audiusCandidates
+      .map((c) => ({ c, score: scoreAudioResolutionCandidate(c, track) }))
+      .filter((x) => x.score >= 70)
+      .sort((a, b) => b.score - a.score);
 
-      if (exactMatch) {
-        return {
-          ...track,
-          streamUrl: exactMatch.streamUrl,
-          coverUrl:
-            track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
-              ? track.coverUrl
-              : exactMatch.coverUrl,
-          duration: track.duration >= 45 ? track.duration : exactMatch.duration,
-          format: "MP3 FULL",
-          sourceType: "stream",
-        };
-      }
+    if (scoredAudius.length > 0) {
+      const exactMatch = scoredAudius[0].c;
+      return {
+        ...track,
+        streamUrl: exactMatch.streamUrl,
+        coverUrl:
+          track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
+            ? track.coverUrl
+            : exactMatch.coverUrl,
+        duration: track.duration >= 45 ? track.duration : exactMatch.duration,
+        format: "MP3 FULL",
+        sourceType: "stream",
+      };
     }
   }
 
+  // 2. Preserve verified curated youtubeId if already explicitly provided
   if (track.youtubeId) {
     return { ...track, sourceType: "youtube" };
   }
 
-  const pipedMatches = await searchPipedMusicFallback(query, 5, signal).catch(
-    () => [] as Track[]
-  );
-  if (pipedMatches.length > 0) {
-    const bestPiped =
-      pipedMatches.find((p) => titlesTooSimilar(p.title, track.title)) ||
-      pipedMatches[0];
+  // 3. Try Express server official YouTube/Topic stream resolver when backend is active
+  try {
+    const params = new URLSearchParams({ q: officialQuery });
+    const resp = await fetch(`/api/online/resolve-track?${params.toString()}`, { signal });
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        found?: boolean;
+        youtubeId?: string;
+        hasAudioStream?: boolean;
+        streamUrl?: string;
+        duration?: number;
+        track?: Track | null;
+      };
+      if (data.found && data.youtubeId) {
+        const candTitle = data.track?.title || track.title;
+        const candArtist = data.track?.artist || track.artist;
+        const candDur = data.duration || data.track?.duration || track.duration;
+        const fakeCandidate: Track = {
+          ...track,
+          title: candTitle,
+          artist: candArtist,
+          duration: candDur,
+          album: data.track?.album || "Official Topic Audio",
+        };
+        if (scoreAudioResolutionCandidate(fakeCandidate, track) >= 40) {
+          return {
+            ...track,
+            youtubeId: data.youtubeId,
+            streamUrl: data.hasAudioStream && data.streamUrl ? data.streamUrl : track.streamUrl,
+            duration: track.duration >= 45 ? track.duration : candDur,
+            sourceType: data.hasAudioStream && data.streamUrl ? "stream" : "youtube",
+          };
+        }
+      }
+    }
+  } catch {
+    if (signal?.aborted) return null;
+  }
+
+  // 4. Direct client-side Piped & Invidious strict scoring ("Title Artist official audio")
+  const [pipedMatches, invMatches] = await Promise.all([
+    searchPipedMusicFallback(officialQuery, 8, signal).catch(() => [] as Track[]),
+    searchInvidiousMusicFallback(officialQuery, 6, signal).catch(() => [] as Track[]),
+  ]);
+
+  const allYtCandidates = [...pipedMatches, ...invMatches];
+  const scoredYt = allYtCandidates
+    .map((cand) => ({ cand, score: scoreAudioResolutionCandidate(cand, track) }))
+    .filter((x) => x.score >= 30)
+    .sort((a, b) => b.score - a.score);
+
+  if (scoredYt.length > 0) {
+    const best = scoredYt[0].cand;
     return {
       ...track,
-      youtubeId: bestPiped.youtubeId,
+      youtubeId: best.youtubeId,
       coverUrl:
         track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
           ? track.coverUrl
-          : bestPiped.coverUrl,
-      duration: track.duration >= 45 ? track.duration : bestPiped.duration,
+          : best.coverUrl,
+      duration: track.duration >= 45 ? track.duration : best.duration,
       sourceType: "youtube",
     };
   }
 
-  const invMatches = await searchInvidiousMusicFallback(query, 4, signal).catch(
+  // Retry once with bare "Title Artist" if "official audio" returned zero strict hits
+  const fallbackPiped = await searchPipedMusicFallback(baseQuery, 8, signal).catch(
     () => [] as Track[]
   );
-  if (invMatches.length > 0) {
-    const bestInv =
-      invMatches.find((p) => titlesTooSimilar(p.title, track.title)) || invMatches[0];
+  const scoredFallback = fallbackPiped
+    .map((cand) => ({ cand, score: scoreAudioResolutionCandidate(cand, track) }))
+    .filter((x) => x.score >= 35)
+    .sort((a, b) => b.score - a.score);
+
+  if (scoredFallback.length > 0) {
+    const best = scoredFallback[0].cand;
     return {
       ...track,
-      youtubeId: bestInv.youtubeId,
+      youtubeId: best.youtubeId,
       coverUrl:
         track.coverUrl && track.coverUrl !== DEFAULT_COVER_IMAGE
           ? track.coverUrl
-          : bestInv.coverUrl,
-      duration: track.duration >= 45 ? track.duration : bestInv.duration,
+          : best.coverUrl,
+      duration: track.duration >= 45 ? track.duration : best.duration,
       sourceType: "youtube",
     };
   }
@@ -1401,3 +1550,54 @@ export function buildSearchMixPlaylists(
 
   return mixes.slice(0, 4);
 }
+
+/**
+ * Fetches official tracks belonging strictly to a specific artist for ArtistView,
+ * combining curated/local tracks with live iTunes, Audius, and Piped matches.
+ */
+export async function fetchArtistDiscography(
+  artistName: string,
+  knownTracks: Track[],
+  signal?: AbortSignal
+): Promise<Track[]> {
+  const cleanArtist = artistName.trim();
+  if (!cleanArtist) return [];
+
+  const localAndCuratedMatches = [
+    ...knownTracks,
+    ...INITIAL_TOP_HITS_CHART.map(curatedChartToTrack),
+  ].filter(
+    (t) =>
+      artistsShareTokens(t.artist, cleanArtist) &&
+      isCleanMusicResult(t.title, t.artist, cleanArtist)
+  );
+
+  const [itunesTracks, audiusResp, pipedTracks] = await Promise.all([
+    searchItunesCatalogMetadata(cleanArtist, 35, 0, signal).catch(() => [] as Track[]),
+    fetchAudiusJson(
+      `/v1/tracks/search?query=${encodeURIComponent(cleanArtist)}&app_name=Spitifi&limit=20`,
+      signal
+    ).catch(() => ({ host: AUDIUS_HOSTS[0], data: [] as AudiusTrackItem[] })),
+    searchPipedMusicFallback(`${cleanArtist} official audio`, 10, signal).catch(
+      () => [] as Track[]
+    ),
+  ]);
+
+  if (signal?.aborted) {
+    return deduplicateTracks(localAndCuratedMatches, 40);
+  }
+
+  const audiusMapped = audiusResp.data
+    .map((item) => mapAudiusTrack(item, audiusResp.host, cleanArtist))
+    .filter((t): t is Track => Boolean(t));
+
+  const strictOnline = [...itunesTracks, ...audiusMapped, ...pipedTracks].filter(
+    (t) =>
+      artistsShareTokens(t.artist, cleanArtist) &&
+      isCleanMusicResult(t.title, t.artist, cleanArtist)
+  );
+
+  const combined = deduplicateTracks([...localAndCuratedMatches, ...strictOnline], 40);
+  return hydrateMissingHDArtwork(combined, signal, 14);
+}
+

@@ -27,6 +27,7 @@ interface PlaylistDetailViewProps {
   onAddToQueue: (track: Track) => void;
   onSaveOffline: (track: Track) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
@@ -45,6 +46,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
   onAddToQueue,
   onSaveOffline,
   onAddTrackToPlaylist,
+  onSelectArtist,
 }) => {
   const isSaved = playlists.some((p) => p.savedMixId === mix.id);
   const totalSec = mix.tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
@@ -192,6 +194,7 @@ const PlaylistDetailViewInner: React.FC<PlaylistDetailViewProps> = ({
               onAddToQueue={onAddToQueue}
               onSaveOffline={onSaveOffline}
               onAddTrackToPlaylist={onAddTrackToPlaylist}
+              onSelectArtist={onSelectArtist}
             />
           ))}
         </div>

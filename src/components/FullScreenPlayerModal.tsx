@@ -38,6 +38,9 @@ import { QueuePanel } from "./QueuePanel";
 import { formatTime } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
 import type { AudioPlaybackMode } from "../hooks/useAuraPlayer";
+import type { AmbientPalette } from "../services/colorExtractor";
+import { AmbientLyricsBackdrop } from "./AmbientLyricsBackdrop";
+import { ArtistLinks } from "./ArtistLinks";
 
 export type FullPlayerPanelTab = "stage" | "lyrics" | "eq" | "queue";
 
@@ -50,6 +53,7 @@ interface FullScreenPlayerModalProps {
   queueIndex: number;
   playlists: Playlist[];
   ambientColor: string;
+  ambientPalette: AmbientPalette;
   isPlaying: boolean;
   isLoading: boolean;
   isUsingIframe: boolean;
@@ -79,6 +83,7 @@ interface FullScreenPlayerModalProps {
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onHideAndSkip: (trackId: string) => void;
   onSaveOffline: (track: Track) => void;
+  onSelectArtist?: (artistName: string) => void;
   onSelectPreset: (preset: Exclude<EQPresetName, "Custom">) => void;
   onChangeBand: (index: number, value: number) => void;
   onToggleBassBoost: () => void;
@@ -97,6 +102,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   queueIndex,
   playlists,
   ambientColor,
+  ambientPalette,
   isPlaying,
   isLoading,
   isUsingIframe,
@@ -124,6 +130,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   onAddTrackToPlaylist,
   onHideAndSkip,
   onSaveOffline,
+  onSelectArtist,
   onSelectPreset,
   onChangeBand,
   onToggleBassBoost,
@@ -456,21 +463,25 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
       aria-label="Sedang Diputar"
       className="spitifi-fade-in fixed inset-0 z-50 flex flex-col overflow-hidden bg-black text-white"
     >
-      {/* Dynamic Ambient Blurred Cover Backdrop */}
+      {/* Dynamic Ambient Blurred Cover + Animated Apple Music Lyrics Color Aura Backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <img
           src={cover}
           alt=""
           referrerPolicy="no-referrer"
-          className="h-full w-full scale-125 object-cover object-center opacity-40 blur-3xl transition-opacity duration-700"
+          className="h-full w-full scale-125 object-cover object-center opacity-35 blur-3xl transition-opacity duration-700"
         />
         <div
           style={{
             background: `linear-gradient(160deg, ${
               ambientColor || "#3A121C"
-            }bf 0%, rgba(12, 12, 14, 0.88) 54%, rgba(0, 0, 0, 0.97) 100%)`,
+            }b5 0%, rgba(12, 12, 14, 0.85) 54%, rgba(0, 0, 0, 0.96) 100%)`,
           }}
           className="absolute inset-0 backdrop-blur-2xl"
+        />
+        <AmbientLyricsBackdrop
+          palette={ambientPalette}
+          intensity={mobileMode === "lyrics" || desktopPanel === "lyrics" ? "full" : "subtle"}
         />
       </div>
 
@@ -541,9 +552,23 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   <h2 className="truncate text-lg sm:text-xl font-extrabold tracking-tight text-white">
                     {track ? track.title : "Siap Memutar"}
                   </h2>
-                  <p className="mt-0.5 truncate text-sm font-medium text-white/75">
-                    {track ? track.artist : "Spitifi"}
-                  </p>
+                  <div className="mt-0.5 truncate text-sm font-medium text-white/75">
+                    {track ? (
+                      <ArtistLinks
+                        artist={track.artist}
+                        onSelectArtist={
+                          onSelectArtist
+                            ? (name) => {
+                                onClose();
+                                onSelectArtist(name);
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      "Spitifi"
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -724,30 +749,50 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 <ChevronDown className="h-6 w-6" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => setMobileMode("cover")}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left group"
-                aria-label="Kembali ke tampilan sampul"
-              >
-                <img
-                  src={cover}
-                  alt={track ? track.title : "Spitifi"}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
-                  }}
-                  className="h-12 w-12 rounded-xl object-cover object-center shadow-lg ring-1 ring-white/15 shrink-0"
-                />
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileMode("cover")}
+                  aria-label="Kembali ke tampilan sampul"
+                  className="shrink-0 rounded-xl"
+                >
+                  <img
+                    src={cover}
+                    alt={track ? track.title : "Spitifi"}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                    }}
+                    className="h-12 w-12 rounded-xl object-cover object-center shadow-lg ring-1 ring-white/15"
+                  />
+                </button>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-extrabold text-white group-hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setMobileMode("cover")}
+                    className="block w-full truncate text-left text-sm font-extrabold text-white hover:underline"
+                  >
                     {track ? track.title : "Siap Memutar"}
-                  </p>
-                  <p className="truncate text-xs font-medium text-white/70">
-                    {track ? track.artist : "Spitifi"}
-                  </p>
+                  </button>
+                  <div className="truncate text-xs font-medium text-white/70">
+                    {track ? (
+                      <ArtistLinks
+                        artist={track.artist}
+                        onSelectArtist={
+                          onSelectArtist
+                            ? (name) => {
+                                onClose();
+                                onSelectArtist(name);
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : (
+                      "Spitifi"
+                    )}
+                  </div>
                 </div>
-              </button>
+              </div>
 
               <div className="flex items-center gap-1 shrink-0">
                 {track && (
@@ -799,6 +844,14 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     onSelectIndex={onSelectQueueTrack}
                     onRemoveIndex={onRemoveQueueIndex}
                     onClearQueue={onClearQueue}
+                    onSelectArtist={
+                      onSelectArtist
+                        ? (name) => {
+                            onClose();
+                            onSelectArtist(name);
+                          }
+                        : undefined
+                    }
                   />
                 </div>
               ) : (
@@ -983,9 +1036,23 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 <h2 className="truncate text-2xl font-extrabold tracking-tight text-white">
                   {track ? track.title : "Siap Memutar"}
                 </h2>
-                <p className="mt-0.5 truncate text-sm font-medium text-white/75">
-                  {track ? track.artist : "Spitifi"}
-                </p>
+                <div className="mt-0.5 truncate text-sm font-medium text-white/75">
+                  {track ? (
+                    <ArtistLinks
+                      artist={track.artist}
+                      onSelectArtist={
+                        onSelectArtist
+                          ? (name) => {
+                              onClose();
+                              onSelectArtist(name);
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    "Spitifi"
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
@@ -1166,6 +1233,14 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onSelectIndex={onSelectQueueTrack}
                   onRemoveIndex={onRemoveQueueIndex}
                   onClearQueue={onClearQueue}
+                  onSelectArtist={
+                    onSelectArtist
+                      ? (name) => {
+                          onClose();
+                          onSelectArtist(name);
+                        }
+                      : undefined
+                  }
                 />
               </div>
             ) : (

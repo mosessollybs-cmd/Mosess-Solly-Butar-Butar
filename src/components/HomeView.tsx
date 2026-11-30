@@ -23,7 +23,7 @@ import type {
 import { MemoTrackRow } from "./MemoTrackRow";
 import { OfflineIndicator } from "./PWAInstallButton";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
-import { upgradeArtworkToHD } from "../services/musicApi";
+import { isCleanMusicResult, upgradeArtworkToHD } from "../services/musicApi";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
@@ -98,6 +98,7 @@ interface HomeViewProps {
   onHideTrack: (trackId: string) => void;
   onResetHiddenTracks: () => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const HomeViewInner: React.FC<HomeViewProps> = ({
@@ -135,12 +136,13 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   onHideTrack,
   onResetHiddenTracks,
   onAddTrackToPlaylist,
+  onSelectArtist,
 }) => {
   const [filter, setFilter] = useState<HomeFilter>("Semua");
   const [activeMoodHint, setActiveMoodHint] = useState<string | null>(null);
 
   const isCleanOfficial = (title: string, artist: string) =>
-    !/ai\s*cover|name\s*that\s*tune|ringtone/i.test(`${title} ${artist}`);
+    isCleanMusicResult(title, artist);
 
   const curatedTracks = useMemo(
     () =>
@@ -649,6 +651,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                   onSaveOffline={onSaveOffline}
                   onHideTrack={onHideTrack}
                   onAddTrackToPlaylist={onAddTrackToPlaylist}
+                  onSelectArtist={onSelectArtist}
                 />
               ))}
             </div>
@@ -713,6 +716,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
+                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -745,6 +749,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
+                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>

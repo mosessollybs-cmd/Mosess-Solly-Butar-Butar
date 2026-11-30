@@ -113,6 +113,7 @@ interface SearchViewProps {
   onSaveOffline: (track: Track) => void;
   onHideTrack: (trackId: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const SearchViewInner: React.FC<SearchViewProps> = ({
@@ -144,6 +145,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   onSaveOffline,
   onHideTrack,
   onAddTrackToPlaylist,
+  onSelectArtist,
 }) => {
   const [selectedGenre, setSelectedGenre] = useState<GenreTile | null>(null);
   const [showUploadMenu, setShowUploadMenu] = useState(false);
@@ -437,6 +439,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     onToggleFavorite={onToggleFavorite}
                     onAddToQueue={onAddToQueue}
                     onAddTrackToPlaylist={onAddTrackToPlaylist}
+                    onSelectArtist={onSelectArtist}
                   />
                 ))}
             </section>
@@ -518,6 +521,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                     onSaveOffline={onSaveOffline}
                     onHideTrack={onHideTrack}
                     onAddTrackToPlaylist={onAddTrackToPlaylist}
+                    onSelectArtist={onSelectArtist}
                   />
                 ))}
               </div>
@@ -584,6 +588,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                 onSaveOffline={onSaveOffline}
                 onHideTrack={onHideTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
+                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -679,6 +684,7 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                       onSaveOffline={onSaveOffline}
                       onHideTrack={onHideTrack}
                       onAddTrackToPlaylist={onAddTrackToPlaylist}
+                      onSelectArtist={onSelectArtist}
                     />
                   ))}
               </div>

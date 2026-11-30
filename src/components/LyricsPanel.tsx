@@ -23,20 +23,58 @@ interface LyricsPanelProps {
   immersive?: boolean;
 }
 
+export function cleanLyricTitle(t: string): string {
+  return t
+    .replace(
+      /\s*[\(\[]\s*(?:official(?:\s*music)?(?:\s*video|\s*audio|\s*lyric(?:s)?)?|lyric(?:s)?(?:\s*video)?|audio|video|hd|hq|4k|explicit|clean|album\s*version|radio\s*edit|remaster(?:ed)?(?:\s*\d{4})?|(?:feat|ft)\.?\s*[^)\]]*)[\)\]]/gi,
+      " "
+    )
+    .replace(/\s+(?:feat|ft)\.?\s+[^-–]+$/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 120);
+}
+
+export function cleanLyricArtist(a: string): string {
+  return a
+    .replace(/\s*-\s*Topic$/i, "")
+    .replace(/\s*(?:official|vevo)$/i, "")
+    .replace(/\s*\([^)]*\)/g, "")
+    .split(/\s*(?:,|&|feat\.?|ft\.?)\s*/i)[0]
+    .trim()
+    .slice(0, 100);
+}
+
+interface LrcSearchRow {
+  trackName?: string;
+  artistName?: string;
+  duration?: number;
+  syncedLyrics?: string | null;
+  plainLyrics?: string | null;
+}
+
 export async function fetchLyricsWithVercelFallback(
   targetTrack: Track,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  liveDurationSec?: number
 ): Promise<string | null> {
   if (!navigator.onLine || !targetTrack.title) return null;
 
-  // 1. Try local/Express backend route first when available
+  const effectiveDuration =
+    liveDurationSec && liveDurationSec >= 30
+      ? Math.round(liveDurationSec)
+      : targetTrack.duration >= 30
+      ? Math.round(targetTrack.duration)
+      : 0;
+
+  // 1. Try local/Express backend route first when available (already enforces strict ±3s matching)
   try {
     const params = new URLSearchParams({
       title: targetTrack.title,
       artist: targetTrack.artist || "",
     });
-    if (targetTrack.duration > 0) {
-      params.set("duration", String(Math.round(targetTrack.duration)));
+    if (effectiveDuration > 0) {
+      params.set("duration", String(effectiveDuration));
     }
     const resp = await fetch(`/api/online/lyrics?${params.toString()}`, { signal });
     if (resp.ok) {
@@ -51,52 +89,116 @@ export async function fetchLyricsWithVercelFallback(
     if (signal?.aborted) return null;
   }
 
-  // 2. Direct client-side LRCLIB API (Access-Control-Allow-Origin: *, works cleanly on static Vercel)
-  const cleanTitle = targetTrack.title
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  const cleanArtist = (targetTrack.artist || "")
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-    .trim();
+  // 2. Direct client-side LRCLIB API with strict Title + Original Artist + ±3s duration match
+  const rawTitle = targetTrack.title;
+  const rawArtist = targetTrack.artist || "";
+  const cleanTitle = cleanLyricTitle(rawTitle) || rawTitle.trim();
+  const cleanArtist = cleanLyricArtist(rawArtist);
 
-  try {
-    const getParams = new URLSearchParams({
-      track_name: cleanTitle || targetTrack.title,
-      artist_name: cleanArtist,
-    });
-    if (targetTrack.duration >= 60) {
-      getParams.set("duration", String(Math.round(targetTrack.duration)));
-    }
-    const directGet = await fetch(`https://lrclib.net/api/get?${getParams.toString()}`, {
-      signal,
-    });
-    if (directGet.ok) {
-      const item = (await directGet.json()) as {
-        syncedLyrics?: string | null;
-        plainLyrics?: string | null;
-      };
-      if (item.syncedLyrics || item.plainLyrics) {
-        return item.syncedLyrics || item.plainLyrics || null;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const tokenize = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !["the", "and", "feat", "with"].includes(w));
+
+  const isStrictLyricMatch = (item: LrcSearchRow): boolean => {
+    if (!item.syncedLyrics && !item.plainLyrics) return false;
+    const candTitle = cleanLyricTitle(item.trackName || "");
+    const candArtist = item.artistName || "";
+
+    const nTargetTitle = norm(cleanTitle);
+    const nCandTitle = norm(candTitle);
+    if (!nTargetTitle || !nCandTitle) return false;
+
+    const titleMatches =
+      nTargetTitle === nCandTitle ||
+      (nCandTitle.length >= 4 && nTargetTitle.includes(nCandTitle)) ||
+      (nTargetTitle.length >= 4 && nCandTitle.includes(nTargetTitle));
+    if (!titleMatches) {
+      const tokT = tokenize(cleanTitle);
+      const tokC = new Set(tokenize(candTitle));
+      const overlap = tokT.filter((x) => tokC.has(x)).length;
+      if (tokT.length === 0 || overlap / Math.max(tokT.length, tokC.size) < 0.75) {
+        return false;
       }
     }
-  } catch {
-    if (signal?.aborted) return null;
+
+    // Reject live/remix/acoustic/instrumental/karaoke/sped-up/slowed unless target title asks for it
+    const lowTarget = rawTitle.toLowerCase();
+    const lowCand = (item.trackName || "").toLowerCase();
+    for (const mod of [
+      "live",
+      "remix",
+      "acoustic",
+      "instrumental",
+      "karaoke",
+      "sped up",
+      "slowed",
+    ]) {
+      if (lowCand.includes(mod) && !lowTarget.includes(mod)) return false;
+    }
+
+    if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
+      const nTargetArtist = norm(cleanArtist);
+      const nCandArtist = norm(candArtist);
+      const nRawArtist = norm(rawArtist);
+      const artistOk =
+        nCandArtist.includes(nTargetArtist) ||
+        nTargetArtist.includes(nCandArtist) ||
+        (nRawArtist.length >= 3 &&
+          (nCandArtist.includes(nRawArtist) || nRawArtist.includes(nCandArtist))) ||
+        tokenize(rawArtist).some((tok) => tokenize(candArtist).includes(tok));
+      if (!artistOk) return false;
+    }
+
+    // Strict ±3 second tolerance when both durations are known
+    if (effectiveDuration >= 30 && typeof item.duration === "number" && item.duration > 0) {
+      if (Math.abs(item.duration - effectiveDuration) > 3) return false;
+    }
+
+    return true;
+  };
+
+  if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
+    try {
+      const getParams = new URLSearchParams({
+        track_name: cleanTitle,
+        artist_name: cleanArtist,
+      });
+      if (effectiveDuration >= 30 && effectiveDuration < 1200) {
+        getParams.set("duration", String(effectiveDuration));
+      }
+      const directGet = await fetch(`https://lrclib.net/api/get?${getParams.toString()}`, {
+        signal,
+      });
+      if (directGet.ok) {
+        const item = (await directGet.json()) as LrcSearchRow;
+        if (isStrictLyricMatch(item)) {
+          return item.syncedLyrics || item.plainLyrics || null;
+        }
+      }
+    } catch {
+      if (signal?.aborted) return null;
+    }
   }
 
   try {
-    const q = `${cleanTitle} ${cleanArtist}`.trim();
+    const searchParams = new URLSearchParams({ track_name: cleanTitle });
+    if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
+      searchParams.set("artist_name", cleanArtist);
+    }
     const searchResp = await fetch(
-      `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`,
+      `https://lrclib.net/api/search?${searchParams.toString()}`,
       { signal }
     );
     if (!searchResp.ok) return null;
-    const rows = (await searchResp.json()) as Array<{
-      syncedLyrics?: string | null;
-      plainLyrics?: string | null;
-    }>;
-    const best =
-      rows.find((r) => Boolean(r.syncedLyrics)) || rows.find((r) => Boolean(r.plainLyrics));
+    const rows = (await searchResp.json()) as LrcSearchRow[];
+    const strictSynced = rows.find((r) => Boolean(r.syncedLyrics) && isStrictLyricMatch(r));
+    const strictPlain = rows.find((r) => Boolean(r.plainLyrics) && isStrictLyricMatch(r));
+    const best = strictSynced || strictPlain;
     return best?.syncedLyrics || best?.plainLyrics || null;
   } catch {
     return null;
@@ -146,7 +248,9 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     let mounted = true;
     const controller = new AbortController();
 
-    void getLyrics(track.id).then(async (stored) => {
+    const lyricCacheKey = `v2_${track.id}`;
+
+    void getLyrics(lyricCacheKey).then(async (stored) => {
       if (!mounted) return;
       const initial = stored || track.lyrics || "";
       if (initial) {
@@ -157,12 +261,16 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
       setLyrics("");
       if (navigator.onLine) {
         setIsFetchingOnline(true);
-        const fetched = await fetchLyricsWithVercelFallback(track, controller.signal);
+        const fetched = await fetchLyricsWithVercelFallback(
+          track,
+          controller.signal,
+          liveDurationRef.current
+        );
         if (mounted && lastTrackIdRef.current === track.id) {
           setIsFetchingOnline(false);
           if (fetched) {
             setLyrics(fetched);
-            void saveLyrics(track.id, fetched);
+            void saveLyrics(lyricCacheKey, fetched);
           }
         }
       }
@@ -196,7 +304,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     const p = parsedRef.current;
     const items = displayItemsRef.current;
     if (p.isSynced && items.length > 0) {
-      const target = t + 0.18;
+      const target = t + 0.02;
       let active = -1;
       for (let i = 0; i < items.length; i++) {
         if (items[i].time <= target) {
@@ -264,11 +372,15 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   const handleRefreshOnline = async () => {
     if (!track || isFetchingOnline || !navigator.onLine) return;
     setIsFetchingOnline(true);
-    const fetched = await fetchLyricsWithVercelFallback(track);
+    const fetched = await fetchLyricsWithVercelFallback(
+      track,
+      undefined,
+      liveDurationRef.current
+    );
     setIsFetchingOnline(false);
     if (fetched) {
       setLyrics(fetched);
-      await saveLyrics(track.id, fetched);
+      await saveLyrics(`v2_${track.id}`, fetched);
     }
   };
 

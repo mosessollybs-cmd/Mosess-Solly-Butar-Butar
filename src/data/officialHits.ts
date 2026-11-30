@@ -765,9 +765,101 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     moodCategory: "R&B & Chill",
     duration: 184,
   },
+  {
+    title: "undressed",
+    artist: "sombr",
+    album: "undressed",
+    genre: "Indie Pop / Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 182,
+  },
+  {
+    title: "12 to 12",
+    artist: "sombr",
+    album: "12 to 12",
+    genre: "Indie Pop / Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 194,
+  },
+  {
+    title: "we never dated",
+    artist: "sombr",
+    album: "we never dated",
+    genre: "Indie Pop / Rock",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Pop Barat",
+    duration: 197,
+  },
+  {
+    title: "SILENT KNIGHT",
+    artist: "PHNKRR",
+    album: "SILENT KNIGHT - Single",
+    genre: "Electronic / Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 132,
+  },
+  {
+    title: "VELOCIDAD",
+    artist: "PHNKRR",
+    album: "VELOCIDAD - Single",
+    genre: "Brazilian Phonk",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Nge-Beat / Workout",
+    duration: 126,
+  },
+  {
+    title: "Timeless",
+    artist: "The Weeknd & Playboi Carti",
+    album: "Hurry Up Tomorrow",
+    genre: "R&B / Hip-Hop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Hip-Hop",
+    duration: 256,
+    isExplicit: true,
+  },
+  {
+    title: "FE!N",
+    artist: "Travis Scott & Playboi Carti",
+    album: "UTOPIA",
+    genre: "Hip-Hop / Trap",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "Hip-Hop",
+    duration: 191,
+    isExplicit: true,
+  },
+  {
+    title: "WILDFLOWER",
+    artist: "Billie Eilish",
+    album: "HIT ME HARD AND SOFT",
+    genre: "Alternative Pop",
+    country: "us",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 261,
+  },
+  {
+    title: "La La Lost You",
+    artist: "NIKI",
+    album: "Head in the Clouds II",
+    genre: "R&B / Indie Pop",
+    country: "id",
+    regionTag: "Global",
+    moodCategory: "R&B & Chill",
+    duration: 211,
+  },
 ];
 
-const EXPLICIT_TRACK_PATTERN = /travis scott|a\$ap rocky|kendrick lamar|sza|frank ocean|drake|starboy|the hills|gerxmvp|say3am/i;
+const EXPLICIT_TRACK_PATTERN = /travis scott|a\$ap rocky|kendrick lamar|sza|frank ocean|drake|starboy|the hills|gerxmvp|say3am|phnkrr|playboi carti/i;
 
 export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.map(
   (seed, idx) => ({
@@ -786,3 +878,4 @@ export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.ma
     isExplicit: seed.isExplicit ?? EXPLICIT_TRACK_PATTERN.test(`${seed.title} ${seed.artist}`),
   })
 );
+

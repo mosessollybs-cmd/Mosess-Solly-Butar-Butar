@@ -859,7 +859,7 @@ async function startServer() {
     }
   });
 
-  // Fetch time-synced (.lrc) or plain lyrics from LRCLIB safely
+  // Fetch time-synced (.lrc) or plain lyrics from LRCLIB with strict Title + Artist + ±3s duration matching
   app.get("/api/online/lyrics", async (req, res) => {
     const rawTitle = typeof req.query.title === "string" ? req.query.title.trim() : "";
     const rawArtist = typeof req.query.artist === "string" ? req.query.artist.trim() : "";
@@ -870,19 +870,98 @@ async function startServer() {
       return;
     }
 
-    const cleanTitle = rawTitle
-      .replace(/\s*[\(\[]\s*(official|lyric|audio|music\s*video|hd|4k|feat\.?[^)\]]*)[\)\]]/gi, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 120);
-    const cleanArtist = rawArtist
-      .replace(/\s*-\s*Topic$/i, "")
-      .replace(/\s*(official|vevo)$/i, "")
-      .trim()
-      .slice(0, 100);
+    const cleanLyricTitle = (t: string) =>
+      t
+        .replace(
+          /\s*[\(\[]\s*(?:official(?:\s*music)?(?:\s*video|\s*audio|\s*lyric(?:s)?)?|lyric(?:s)?(?:\s*video)?|audio|video|hd|hq|4k|explicit|clean|album\s*version|radio\s*edit|remaster(?:ed)?(?:\s*\d{4})?|(?:feat|ft)\.?\s*[^)\]]*)[\)\]]/gi,
+          " "
+        )
+        .replace(/\s+(?:feat|ft)\.?\s+[^-–]+$/i, "")
+        .replace(/\s{2,}/g, " ")
+        .trim()
+        .slice(0, 120);
+
+    const cleanLyricArtist = (a: string) =>
+      a
+        .replace(/\s*-\s*Topic$/i, "")
+        .replace(/\s*(?:official|vevo)$/i, "")
+        .replace(/\s*\([^)]*\)/g, "")
+        .split(/\s*(?:,|&|feat\.?|ft\.?)\s*/i)[0]
+        .trim()
+        .slice(0, 100);
+
+    const cleanTitle = cleanLyricTitle(rawTitle);
+    const cleanArtist = cleanLyricArtist(rawArtist);
+
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const tokenize = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && !["the", "and", "feat", "with"].includes(w));
+
+    interface LrcItem {
+      trackName?: string;
+      artistName?: string;
+      duration?: number;
+      syncedLyrics?: string | null;
+      plainLyrics?: string | null;
+    }
+
+    const isStrictMatch = (item: LrcItem): boolean => {
+      if (!item.syncedLyrics && !item.plainLyrics) return false;
+      const candTitle = cleanLyricTitle(item.trackName || "");
+      const candArtist = item.artistName || "";
+
+      const nTargetTitle = norm(cleanTitle);
+      const nCandTitle = norm(candTitle);
+      if (!nTargetTitle || !nCandTitle) return false;
+
+      const titleMatches =
+        nTargetTitle === nCandTitle ||
+        (nCandTitle.length >= 4 && nTargetTitle.includes(nCandTitle)) ||
+        (nTargetTitle.length >= 4 && nCandTitle.includes(nTargetTitle));
+      if (!titleMatches) {
+        const tokT = tokenize(cleanTitle);
+        const tokC = new Set(tokenize(candTitle));
+        const overlap = tokT.filter((x) => tokC.has(x)).length;
+        if (tokT.length === 0 || overlap / Math.max(tokT.length, tokC.size) < 0.75) {
+          return false;
+        }
+      }
+
+      // Reject version mismatches (live/remix/acoustic/sped up/slowed/karaoke) unless target title has it
+      const lowTarget = rawTitle.toLowerCase();
+      const lowCand = (item.trackName || "").toLowerCase();
+      for (const mod of ["live", "remix", "acoustic", "instrumental", "karaoke", "sped up", "slowed"]) {
+        if (lowCand.includes(mod) && !lowTarget.includes(mod)) return false;
+      }
+
+      if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
+        const nTargetArtist = norm(cleanArtist);
+        const nCandArtist = norm(candArtist);
+        const nFullRawArtist = norm(rawArtist);
+        const artistOk =
+          nCandArtist.includes(nTargetArtist) ||
+          nTargetArtist.includes(nCandArtist) ||
+          (nFullRawArtist.length >= 3 &&
+            (nCandArtist.includes(nFullRawArtist) || nFullRawArtist.includes(nCandArtist))) ||
+          tokenize(rawArtist).some((tok) => tokenize(candArtist).includes(tok));
+        if (!artistOk) return false;
+      }
+
+      // Strict ±3 second duration check when both track & candidate durations are known
+      if (rawDuration >= 30 && typeof item.duration === "number" && item.duration > 0) {
+        if (Math.abs(item.duration - rawDuration) > 3) return false;
+      }
+
+      return true;
+    };
 
     try {
-      // 1. Try exact match endpoint first when artist is known
+      // 1. Try exact match endpoint when artist is known
       if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
         const params = new URLSearchParams({
           track_name: cleanTitle,
@@ -893,16 +972,13 @@ async function startServer() {
         }
 
         const getResp = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
-          headers: { "User-Agent": "AURA-SOUND/1.0" },
+          headers: { "User-Agent": "Spitifi/1.0" },
           signal: AbortSignal.timeout(5000),
         });
 
         if (getResp.ok) {
-          const item = (await getResp.json()) as {
-            syncedLyrics?: string | null;
-            plainLyrics?: string | null;
-          };
-          if (item.syncedLyrics || item.plainLyrics) {
+          const item = (await getResp.json()) as LrcItem;
+          if (isStrictMatch(item)) {
             res.json({
               syncedLyrics: item.syncedLyrics || null,
               plainLyrics: item.plainLyrics || null,
@@ -913,28 +989,25 @@ async function startServer() {
         }
       }
 
-      // 2. Fallback to LRCLIB search endpoint
-      const searchQ =
-        cleanArtist && cleanArtist.toLowerCase() !== "unknown artist"
-          ? `${cleanTitle} ${cleanArtist}`
-          : cleanTitle;
+      // 2. Fallback to LRCLIB structured search (track_name + artist_name), strictly filtered
+      const searchParams = new URLSearchParams({ track_name: cleanTitle });
+      if (cleanArtist && cleanArtist.toLowerCase() !== "unknown artist") {
+        searchParams.set("artist_name", cleanArtist);
+      }
       const searchResp = await fetch(
-        `https://lrclib.net/api/search?q=${encodeURIComponent(searchQ)}`,
+        `https://lrclib.net/api/search?${searchParams.toString()}`,
         {
-          headers: { "User-Agent": "AURA-SOUND/1.0" },
+          headers: { "User-Agent": "Spitifi/1.0" },
           signal: AbortSignal.timeout(5500),
         }
       );
 
       if (searchResp.ok) {
-        const rows = (await searchResp.json()) as Array<{
-          syncedLyrics?: string | null;
-          plainLyrics?: string | null;
-          duration?: number;
-        }>;
-        const bestSynced = rows.find((r) => Boolean(r.syncedLyrics));
-        const bestPlain = rows.find((r) => Boolean(r.plainLyrics));
-        const chosen = bestSynced || bestPlain;
+        const rows = (await searchResp.json()) as LrcItem[];
+        const strictRows = Array.isArray(rows) ? rows.filter(isStrictMatch) : [];
+        const chosen =
+          strictRows.find((r) => Boolean(r.syncedLyrics)) ||
+          strictRows.find((r) => Boolean(r.plainLyrics));
         if (chosen) {
           res.json({
             syncedLyrics: chosen.syncedLyrics || null,

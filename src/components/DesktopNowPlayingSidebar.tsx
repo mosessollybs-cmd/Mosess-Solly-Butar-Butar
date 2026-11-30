@@ -15,6 +15,9 @@ import { getLyrics, saveLyrics } from "../services/db";
 import { getActiveLyricIndex, parseLyrics } from "../services/lrcParser";
 import { fetchLyricsWithVercelFallback } from "./LyricsPanel";
 import type { AudioPlaybackMode } from "../hooks/useAuraPlayer";
+import type { AmbientPalette } from "../services/colorExtractor";
+import { AmbientLyricsBackdrop } from "./AmbientLyricsBackdrop";
+import { ArtistLinks } from "./ArtistLinks";
 
 export type RightSidebarTab = "now" | "eq" | "queue";
 
@@ -27,6 +30,7 @@ interface DesktopNowPlayingSidebarProps {
   queue: Track[];
   queueIndex: number;
   ambientColor: string;
+  ambientPalette: AmbientPalette;
   isPlaying: boolean;
   isLoading: boolean;
   isUsingIframe: boolean;
@@ -41,6 +45,7 @@ interface DesktopNowPlayingSidebarProps {
   onHideAndSkip: (trackId: string) => void;
   onOpenFullLyrics: () => void;
   onOpenFullPlayer: () => void;
+  onSelectArtist?: (artistName: string) => void;
   onSelectPreset: (preset: Exclude<EQPresetName, "Custom">) => void;
   onChangeBand: (index: number, value: number) => void;
   onToggleBassBoost: () => void;
@@ -58,9 +63,9 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   queue,
   queueIndex,
   ambientColor,
+  ambientPalette,
   isPlaying,
   isUsingIframe,
-  audioStatusReason,
   duration,
   settings,
   isFavorite,
@@ -69,6 +74,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   onHideAndSkip,
   onOpenFullLyrics,
   onOpenFullPlayer,
+  onSelectArtist,
   onSelectPreset,
   onChangeBand,
   onToggleBassBoost,
@@ -92,7 +98,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
     let mounted = true;
     const controller = new AbortController();
 
-    void getLyrics(track.id).then(async (stored) => {
+    const lyricKey = `v2_${track.id}`;
+    void getLyrics(lyricKey).then(async (stored) => {
       if (!mounted) return;
       if (stored || track.lyrics) {
         setLyricsRaw(stored || track.lyrics || "");
@@ -101,10 +108,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
       setLyricsRaw("");
       if (!navigator.onLine || !track.title) return;
       try {
-        const found = await fetchLyricsWithVercelFallback(track, controller.signal);
+        const found = await fetchLyricsWithVercelFallback(
+          track,
+          controller.signal,
+          duration > 0 ? duration : track.duration
+        );
         if (mounted && found) {
           setLyricsRaw(found);
-          void saveLyrics(track.id, found);
+          void saveLyrics(lyricKey, found);
         }
       } catch {
         // ignore abort
@@ -241,6 +252,7 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
             onSelectIndex={onSelectQueueTrack}
             onRemoveIndex={onRemoveQueueIndex}
             onClearQueue={onClearQueue}
+            onSelectArtist={onSelectArtist}
           />
         ) : !track ? (
           <div className="rounded-xl bg-[#2C2C2E]/60 p-6 text-center space-y-2">
@@ -284,9 +296,12 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                 >
                   {track.title}
                 </button>
-                <p className="truncate text-xs font-medium text-[#8E8E93]">
-                  {track.artist}
-                </p>
+                <div className="truncate text-xs font-medium text-[#8E8E93]">
+                  <ArtistLinks
+                    artist={track.artist}
+                    onSelectArtist={onSelectArtist}
+                  />
+                </div>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
@@ -314,19 +329,23 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
               </div>
             </div>
 
-            {/* Warm Lyrics Preview Card */}
+            {/* Animated Ambient Color Lyrics Preview Card */}
             <div
               style={{
-                background: `linear-gradient(160deg, ${ambientColor || "#4E2E0B"} 0%, #241908 100%)`,
+                background: `linear-gradient(160deg, ${ambientColor || "#3A121C"} 0%, #141418 100%)`,
               }}
-              className="rounded-xl p-4 space-y-2.5 shadow-lg"
+              className="relative overflow-hidden rounded-xl p-4 space-y-2.5 shadow-lg border border-white/10"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-white">Pratinjau Lirik</span>
+              <AmbientLyricsBackdrop palette={ambientPalette} intensity="subtle" />
+
+              <div className="relative z-10 flex items-center justify-between">
+                <span className="text-xs font-extrabold text-white drop-shadow">
+                  Pratinjau Lirik
+                </span>
                 <button
                   type="button"
                   onClick={onOpenFullLyrics}
-                  className="inline-flex items-center gap-1 rounded-full bg-black/35 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-black/55"
+                  className="inline-flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md hover:bg-black/65"
                 >
                   <FileText className="h-3 w-3" />
                   <span>Buka Lirik</span>
@@ -334,14 +353,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
               </div>
 
               {previewLines.hasLyrics ? (
-                <div className="space-y-1.5">
+                <div className="relative z-10 space-y-1.5">
                   {previewLines.lines.map((line, i) => (
                     <p
                       key={`prev_lyr_${i}`}
-                      className={`leading-snug font-extrabold ${
+                      className={`leading-snug font-extrabold drop-shadow ${
                         i === 0
                           ? "text-base text-white"
-                          : "text-sm text-amber-200/75"
+                          : "text-sm text-white/75"
                       }`}
                     >
                       {line}
@@ -349,8 +368,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
                   ))}
                 </div>
               ) : (
-                <p className="text-xs font-medium text-neutral-200/80">
-                  Klik Buka Lirik untuk menampilkan atau menyinkronkan lirik lagu ini secara otomatis.
+                <p className="relative z-10 text-xs font-medium text-neutral-200/85">
+                  Klik Buka Lirik untuk melihat lirik lagu ini secara sinkron.
                 </p>
               )}
             </div>

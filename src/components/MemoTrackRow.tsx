@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Playlist, Track } from "../types/music";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { ArtistLinks } from "./ArtistLinks";
 
 export function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -43,6 +44,7 @@ export interface MemoTrackRowProps {
   onDeleteLocal?: (trackId: string) => void;
   onAddTrackToPlaylist?: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist?: (playlistId: string, trackId: string) => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const TrackRowInner: React.FC<MemoTrackRowProps> = ({
@@ -66,6 +68,7 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
   onDeleteLocal,
   onAddTrackToPlaylist,
   onRemoveTrackFromPlaylist,
+  onSelectArtist,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -133,20 +136,20 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
         )}
       </button>
 
-      {/* Clean White Title (+ Small Gray E Explicit Badge) & Artist */}
-      <button
-        type="button"
-        onClick={() => onPlay(track)}
-        className="min-w-0 flex-1 text-left"
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <p
+      {/* Clean White Title (+ Small Gray E Explicit Badge) & Clickable Artist */}
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onPlay(track)}
+          className="flex max-w-full items-center gap-1.5 text-left"
+        >
+          <span
             className={`truncate text-[15px] font-semibold leading-tight ${
               isActive ? "text-[#FA243C]" : "text-white"
             }`}
           >
             {track.title}
-          </p>
+          </span>
           {track.isExplicit && (
             <span
               title="Eksplisit"
@@ -155,12 +158,12 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
               E
             </span>
           )}
-        </div>
-        <p className="mt-0.5 truncate text-[13px] text-[#8E8E93]">
-          {track.artist}
+        </button>
+        <div className="mt-0.5 truncate text-[13px] text-[#8E8E93]">
+          <ArtistLinks artist={track.artist} onSelectArtist={onSelectArtist} />
           {track.sourceType === "local" ? " · Offline" : ""}
-        </p>
-      </button>
+        </div>
+      </div>
 
       {showAlbumColumn && (
         <span className="hidden md:block w-36 lg:w-44 truncate text-xs text-[#8E8E93] shrink-0">

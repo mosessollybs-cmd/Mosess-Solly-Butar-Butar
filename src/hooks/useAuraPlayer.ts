@@ -12,7 +12,12 @@ import {
   getLocalTrackBlob,
   saveAudioSettings,
 } from "../services/db";
-import { extractDominantColor } from "../services/colorExtractor";
+import {
+  DEFAULT_AMBIENT_PALETTE,
+  extractAmbientPalette,
+  extractDominantColor,
+  type AmbientPalette,
+} from "../services/colorExtractor";
 import { fetchSmartRadioTracks, resolveFullTrackStream } from "../services/musicApi";
 
 export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
@@ -237,6 +242,7 @@ export function useAuraPlayer(
   const [audioMode, setAudioMode] = useState<AudioPlaybackMode>("stream");
   const [audioStatusReason, setAudioStatusReason] = useState<string | null>(null);
   const [ambientColor, setAmbientColor] = useState<string>("#1E3A2F");
+  const [ambientPalette, setAmbientPalette] = useState<AmbientPalette>(DEFAULT_AMBIENT_PALETTE);
   const [sleepRemaining, setSleepRemaining] = useState<number | null>(null);
   const [sleepTotalMinutes, setSleepTotalMinutes] = useState<number | null>(null);
   const [sleepAtTrackEnd, setSleepAtTrackEndState] = useState(false);
@@ -351,19 +357,30 @@ export function useAuraPlayer(
   useEffect(() => {
     if (!currentTrack) {
       setAmbientColor("#1E3A2F");
+      setAmbientPalette(DEFAULT_AMBIENT_PALETTE);
       return;
     }
+    let cancelled = false;
     if (currentTrack.dominantColor) {
       setAmbientColor(currentTrack.dominantColor);
-      return;
-    }
-    if (currentTrack.coverUrl) {
+    } else if (currentTrack.coverUrl) {
       void extractDominantColor(currentTrack.coverUrl).then((hex) => {
-        setAmbientColor(hex);
+        if (!cancelled) setAmbientColor(hex);
       });
     } else {
       setAmbientColor("#1E3A2F");
     }
+
+    void extractAmbientPalette(
+      currentTrack.coverUrl || "",
+      `${currentTrack.title}_${currentTrack.artist}`
+    ).then((pal) => {
+      if (!cancelled) setAmbientPalette(pal);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [currentTrack]);
 
   const stopOtherEngines = useCallback((except: ActiveEngine) => {
@@ -1505,6 +1522,7 @@ export function useAuraPlayer(
     isLoadingTrack,
     playbackError,
     ambientColor,
+    ambientPalette,
     settings,
     sleepRemaining,
     sleepTotalMinutes,

@@ -57,6 +57,7 @@ interface LibraryViewProps {
   onDeletePlaylist: (id: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const LibraryViewInner: React.FC<LibraryViewProps> = ({
@@ -83,6 +84,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   onDeletePlaylist,
   onAddTrackToPlaylist,
   onRemoveTrackFromPlaylist,
+  onSelectArtist,
 }) => {
   const [filter, setFilter] = useState<LibraryFilter>("Semua");
   const [showInlineSearch, setShowInlineSearch] = useState(false);
@@ -390,6 +392,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 onDeleteLocal={onDeleteLocalTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
                 onRemoveTrackFromPlaylist={onRemoveTrackFromPlaylist}
+                onSelectArtist={onSelectArtist}
               />
             ))}
           </div>
@@ -755,7 +758,11 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               <button
                 key={`art_${artist.name}`}
                 type="button"
-                onClick={() => setActiveCollection({ kind: "artist", name: artist.name })}
+                onClick={() =>
+                  onSelectArtist
+                    ? onSelectArtist(artist.name)
+                    : setActiveCollection({ kind: "artist", name: artist.name })
+                }
                 className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#1F1F1F]"
               >
                 <img
@@ -798,6 +805,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 onAddToQueue={onAddToQueue}
                 onDeleteLocal={onDeleteLocalTrack}
                 onAddTrackToPlaylist={onAddTrackToPlaylist}
+                onSelectArtist={onSelectArtist}
               />
             ))}
 

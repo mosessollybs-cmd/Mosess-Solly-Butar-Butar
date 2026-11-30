@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Track } from "../types/music";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { ArtistLinks } from "./ArtistLinks";
 
 export type AppTabId = "home" | "search" | "library" | "aidj";
 
@@ -26,6 +27,7 @@ interface MobileBottomNavProps {
   onNext: () => void;
   onToggleFavorite?: (track: Track) => void;
   onOpenFullPlayer: () => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 const TABS: Array<{
@@ -48,6 +50,7 @@ const MobileBottomNavInner: React.FC<MobileBottomNavProps> = ({
   onTogglePlay,
   onNext,
   onOpenFullPlayer,
+  onSelectArtist,
 }) => {
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
@@ -55,30 +58,39 @@ const MobileBottomNavInner: React.FC<MobileBottomNavProps> = ({
       {currentTrack && (
         <div className="mx-auto w-full max-w-2xl px-3 pb-2">
           <div className="relative flex items-center gap-3 overflow-hidden rounded-full border border-white/12 bg-[#1C1C1E]/85 px-2.5 py-2 shadow-[0_14px_36px_rgba(0,0,0,0.75)] backdrop-blur-xl">
-            <button
-              type="button"
-              onClick={onOpenFullPlayer}
-              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              aria-label="Buka Now Playing layar penuh"
-            >
-              <img
-                src={currentTrack.coverUrl || DEFAULT_COVER_IMAGE}
-                alt={currentTrack.title}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
-                }}
-                className="h-10 w-10 rounded-full object-cover object-center ring-1 ring-white/15 shrink-0 bg-black"
-              />
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenFullPlayer}
+                aria-label="Buka Now Playing layar penuh"
+                className="shrink-0 rounded-full"
+              >
+                <img
+                  src={currentTrack.coverUrl || DEFAULT_COVER_IMAGE}
+                  alt={currentTrack.title}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                  }}
+                  className="h-10 w-10 rounded-full object-cover object-center ring-1 ring-white/15 bg-black"
+                />
+              </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-bold text-white leading-tight">
+                <button
+                  type="button"
+                  onClick={onOpenFullPlayer}
+                  className="block w-full truncate text-left text-[13px] font-bold text-white leading-tight hover:underline"
+                >
                   {currentTrack.title}
-                </p>
-                <p className="truncate text-[11px] text-[#8E8E93] leading-tight mt-0.5">
-                  {currentTrack.artist}
-                </p>
+                </button>
+                <div className="truncate text-[11px] text-[#8E8E93] leading-tight mt-0.5">
+                  <ArtistLinks
+                    artist={currentTrack.artist}
+                    onSelectArtist={onSelectArtist}
+                  />
+                </div>
               </div>
-            </button>
+            </div>
 
             <div className="flex items-center gap-0.5 pr-1 shrink-0">
               <button

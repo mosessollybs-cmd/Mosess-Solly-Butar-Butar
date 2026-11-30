@@ -90,6 +90,8 @@ import {
   type FullPlayerPanelTab,
 } from "./components/FullScreenPlayerModal";
 import { PWAInstallButton } from "./components/PWAInstallButton";
+import { ArtistView } from "./components/ArtistView";
+import { ArtistLinks } from "./components/ArtistLinks";
 
 const EMPTY_STATS: ProfileListeningStats = {
   totalPlays: 0,
@@ -161,6 +163,7 @@ export default function App() {
     duration,
     isLoadingTrack,
     ambientColor,
+    ambientPalette,
     settings,
     sleepRemaining,
     sleepAtTrackEnd,
@@ -248,6 +251,7 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<AppTabId[]>(["home"]);
   const [tabHistoryIdx, setTabHistoryIdx] = useState(0);
   const [activeMixPlaylist, setActiveMixPlaylist] = useState<SearchMixPlaylist | null>(null);
+  const [activeArtistName, setActiveArtistName] = useState<string | null>(null);
   const [libraryInitialCollection, setLibraryInitialCollection] =
     useState<ActiveCollection>(null);
 
@@ -289,6 +293,7 @@ export default function App() {
   const navigateTab = useCallback(
     (tab: AppTabId) => {
       setActiveMixPlaylist(null);
+      setActiveArtistName(null);
       if (tab !== "library") {
         setLibraryInitialCollection(null);
       }
@@ -307,6 +312,8 @@ export default function App() {
 
   const handleNavBack = useCallback(() => {
     if (tabHistoryIdx <= 0) return;
+    setActiveMixPlaylist(null);
+    setActiveArtistName(null);
     const nextIdx = tabHistoryIdx - 1;
     setTabHistoryIdx(nextIdx);
     setActiveTab(tabHistory[nextIdx]);
@@ -314,6 +321,8 @@ export default function App() {
 
   const handleNavForward = useCallback(() => {
     if (tabHistoryIdx >= tabHistory.length - 1) return;
+    setActiveMixPlaylist(null);
+    setActiveArtistName(null);
     const nextIdx = tabHistoryIdx + 1;
     setTabHistoryIdx(nextIdx);
     setActiveTab(tabHistory[nextIdx]);
@@ -985,12 +994,22 @@ export default function App() {
   );
 
   const handleOpenMixPlaylist = useCallback((mix: SearchMixPlaylist) => {
+    setActiveArtistName(null);
     setActiveMixPlaylist(mix);
+  }, []);
+
+  const handleSelectArtist = useCallback((artistName: string) => {
+    setIsNowPlayingOpen(false);
+    setProfileDrawerOpen(false);
+    setDesktopSearchFocused(false);
+    setActiveMixPlaylist(null);
+    setActiveArtistName(artistName);
   }, []);
 
   const handleOpenLibraryCollection = useCallback(
     (col: ActiveCollection) => {
       setActiveMixPlaylist(null);
+      setActiveArtistName(null);
       setLibraryInitialCollection(col);
       navigateTab("library");
     },
@@ -1282,43 +1301,60 @@ export default function App() {
                       <div className="space-y-1">
                         {dropdownTracks.map((tr) => {
                           const liked = favoriteTrackIds.has(tr.id);
+                          const playRow = () => {
+                            if (activeProfile && searchQuery.trim()) {
+                              setRecentSearches(saveRecentSearch(activeProfile.id, tr.title));
+                            }
+                            setDesktopSearchFocused(false);
+                            handlePlayTrack(tr, undefined, { smartRadio: true });
+                          };
                           return (
                             <div
                               key={`top_drop_${tr.id}`}
                               className="flex w-full items-center gap-2 rounded-lg p-1.5 hover:bg-white/10 transition-colors"
                             >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (activeProfile && searchQuery.trim()) {
-                                    setRecentSearches(
-                                      saveRecentSearch(activeProfile.id, tr.title)
-                                    );
-                                  }
-                                  setDesktopSearchFocused(false);
-                                  handlePlayTrack(tr, undefined, { smartRadio: true });
-                                }}
-                                className="flex min-w-0 flex-1 items-center gap-3 p-0.5 text-left"
-                              >
-                                <img
-                                  src={tr.coverUrl || DEFAULT_COVER_IMAGE}
-                                  alt={tr.title}
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
-                                  }}
-                                  className="h-10 w-10 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
-                                />
+                              <div className="flex min-w-0 flex-1 items-center gap-3 p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={playRow}
+                                  aria-label={`Putar ${tr.title}`}
+                                  className="shrink-0 rounded-lg"
+                                >
+                                  <img
+                                    src={tr.coverUrl || DEFAULT_COVER_IMAGE}
+                                    alt={tr.title}
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                                    }}
+                                    className="h-10 w-10 rounded-lg object-cover bg-[#2C2C2E]"
+                                  />
+                                </button>
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-semibold text-white">
+                                  <button
+                                    type="button"
+                                    onClick={playRow}
+                                    className="block max-w-full truncate text-left text-sm font-semibold text-white hover:underline"
+                                  >
                                     {tr.title}
-                                  </p>
-                                  <p className="truncate text-xs text-[#8E8E93]">
-                                    {tr.sourceType === "local" ? "Offline" : "Lagu"} · {tr.artist}
-                                  </p>
+                                  </button>
+                                  <div className="truncate text-xs text-[#8E8E93]">
+                                    {tr.sourceType === "local" ? "Offline" : "Lagu"} ·{" "}
+                                    <ArtistLinks
+                                      artist={tr.artist}
+                                      onSelectArtist={handleSelectArtist}
+                                    />
+                                  </div>
                                 </div>
-                                <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={playRow}
+                                  aria-label={`Putar ${tr.title}`}
+                                  className="flex h-8 w-8 items-center justify-center rounded-full text-[#FA243C] hover:bg-white/10 shrink-0"
+                                >
+                                  <Play className="h-4 w-4" />
+                                </button>
+                              </div>
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1363,35 +1399,49 @@ export default function App() {
                     {recentSearches.length === 0 ? (
                       <div className="space-y-1">
                         {initialShowcaseTracks.slice(0, 6).map((tr) => {
+                          const playSuggested = () => {
+                            setDesktopSearchFocused(false);
+                            handlePlayTrack(tr, undefined, { smartRadio: true });
+                          };
                           return (
-                            <button
+                            <div
                               key={`sug_${tr.id}`}
-                              type="button"
-                              onClick={() => {
-                                setDesktopSearchFocused(false);
-                                handlePlayTrack(tr, undefined, { smartRadio: true });
-                              }}
-                              className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/10 transition-colors"
+                              className="flex w-full items-center gap-3 rounded-lg p-2 hover:bg-white/10 transition-colors"
                             >
-                              <img
-                                src={tr.coverUrl || DEFAULT_COVER_IMAGE}
-                                alt={tr.title}
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  (e.currentTarget as HTMLImageElement).src =
-                                    DEFAULT_COVER_IMAGE;
-                                }}
-                                className="h-10 w-10 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
-                              />
+                              <button
+                                type="button"
+                                onClick={playSuggested}
+                                aria-label={`Putar ${tr.title}`}
+                                className="shrink-0 rounded-lg"
+                              >
+                                <img
+                                  src={tr.coverUrl || DEFAULT_COVER_IMAGE}
+                                  alt={tr.title}
+                                  referrerPolicy="no-referrer"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).src =
+                                      DEFAULT_COVER_IMAGE;
+                                  }}
+                                  className="h-10 w-10 rounded-lg object-cover bg-[#2C2C2E]"
+                                />
+                              </button>
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-semibold text-white">
+                                <button
+                                  type="button"
+                                  onClick={playSuggested}
+                                  className="block max-w-full truncate text-left text-sm font-semibold text-white hover:underline"
+                                >
                                   {tr.title}
-                                </p>
-                                <p className="truncate text-xs text-neutral-400">
-                                  Lagu · {tr.artist}
-                                </p>
+                                </button>
+                                <div className="truncate text-xs text-neutral-400">
+                                  Lagu ·{" "}
+                                  <ArtistLinks
+                                    artist={tr.artist}
+                                    onSelectArtist={handleSelectArtist}
+                                  />
+                                </div>
                               </div>
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1693,7 +1743,27 @@ export default function App() {
         {/* Scrollable Center Main Stage */}
         <main className="aura-scroll flex-1 min-w-0 bg-black px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-40 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
           <div className="mx-auto w-full md:max-w-3xl lg:max-w-none">
-            {activeMixPlaylist ? (
+            {activeArtistName ? (
+              <ArtistView
+                artistName={activeArtistName}
+                knownTracks={allKnownTracks}
+                playlists={playlists}
+                favoriteTrackIds={favoriteTrackIds}
+                offlineTrackIds={offlineTrackIds}
+                currentTrackId={currentTrack?.id}
+                isPlaying={isPlaying}
+                downloadingTrackId={downloadingTrackId}
+                onBack={() => setActiveArtistName(null)}
+                onPlayTrack={handlePlayTrack}
+                onShufflePlay={handleShufflePlay}
+                onToggleFavorite={handleToggleFavorite}
+                onAddToQueue={addToQueue}
+                onSaveOffline={handleSaveOfflineTrack}
+                onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                onSelectArtist={handleSelectArtist}
+                onNotify={showToast}
+              />
+            ) : activeMixPlaylist ? (
               <PlaylistDetailView
                 mix={activeMixPlaylist}
                 playlists={playlists}
@@ -1710,6 +1780,7 @@ export default function App() {
                 onAddToQueue={addToQueue}
                 onSaveOffline={handleSaveOfflineTrack}
                 onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                onSelectArtist={handleSelectArtist}
               />
             ) : (
               <>
@@ -1751,6 +1822,7 @@ export default function App() {
                     onHideTrack={handleHideTrack}
                     onResetHiddenTracks={handleResetHiddenTracks}
                     onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                    onSelectArtist={handleSelectArtist}
                   />
                 )}
 
@@ -1784,6 +1856,7 @@ export default function App() {
                     onSaveOffline={handleSaveOfflineTrack}
                     onHideTrack={handleHideTrack}
                     onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                    onSelectArtist={handleSelectArtist}
                   />
                 )}
 
@@ -1812,6 +1885,7 @@ export default function App() {
                     onDeletePlaylist={handleDeletePlaylist}
                     onAddTrackToPlaylist={handleAddTrackToPlaylist}
                     onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
+                    onSelectArtist={handleSelectArtist}
                   />
                 )}
 
@@ -1827,7 +1901,7 @@ export default function App() {
           </div>
         </main>
 
-        {/* Desktop Right Now Playing Sidebar (Matches Screenshots 814-818) */}
+        {/* Desktop Right Now Playing Sidebar */}
         <DesktopNowPlayingSidebar
           open={rightSidebarOpen}
           activeTab={rightSidebarTab}
@@ -1837,6 +1911,7 @@ export default function App() {
           queue={queue}
           queueIndex={queueIndex}
           ambientColor={ambientColor}
+          ambientPalette={ambientPalette}
           isPlaying={isPlaying}
           isLoading={isLoadingTrack}
           isUsingIframe={isUsingIframe}
@@ -1851,6 +1926,7 @@ export default function App() {
           onHideAndSkip={handleHideAndSkip}
           onOpenFullLyrics={() => handleOpenFullTab("lyrics")}
           onOpenFullPlayer={handleOpenFullPlayer}
+          onSelectArtist={handleSelectArtist}
           onSelectPreset={setEQPreset}
           onChangeBand={setEQBand}
           onToggleBassBoost={toggleBassBoost}
@@ -1890,6 +1966,7 @@ export default function App() {
             handleOpenFullTab(tab);
           }
         }}
+        onSelectArtist={handleSelectArtist}
       />
 
       {/* Mobile Floating Pill Mini-Player + Translucent Bottom Navigation */}
@@ -1905,6 +1982,7 @@ export default function App() {
         onNext={nextTrack}
         onToggleFavorite={handleToggleFavorite}
         onOpenFullPlayer={handleOpenFullPlayer}
+        onSelectArtist={handleSelectArtist}
       />
 
       {/* Profile Slide-In Side Drawer */}
@@ -1927,6 +2005,7 @@ export default function App() {
         onPlayTrack={handlePlayTrack}
         onResetHiddenTracks={handleResetHiddenTracks}
         onLogout={handleLogoutSwitchProfile}
+        onSelectArtist={handleSelectArtist}
       />
 
       {/* Full-Screen Now Playing Modal (Apple Music Split-View) */}
@@ -1939,6 +2018,7 @@ export default function App() {
         queueIndex={queueIndex}
         playlists={playlists}
         ambientColor={ambientColor}
+        ambientPalette={ambientPalette}
         isPlaying={isPlaying}
         isLoading={isLoadingTrack}
         isUsingIframe={isUsingIframe}
@@ -1968,6 +2048,7 @@ export default function App() {
         onAddTrackToPlaylist={handleAddTrackToPlaylist}
         onHideAndSkip={handleHideAndSkip}
         onSaveOffline={handleSaveOfflineTrack}
+        onSelectArtist={handleSelectArtist}
         onSelectPreset={setEQPreset}
         onChangeBand={setEQBand}
         onToggleBassBoost={toggleBassBoost}

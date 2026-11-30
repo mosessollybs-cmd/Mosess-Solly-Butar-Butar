@@ -24,6 +24,7 @@ import {
   AVATAR_OPTIONS,
   compressAvatarImageFile,
 } from "../services/authProfile";
+import { ArtistLinks } from "./ArtistLinks";
 
 interface ProfileSideDrawerProps {
   open: boolean;
@@ -44,6 +45,7 @@ interface ProfileSideDrawerProps {
   onPlayTrack: (track: Track) => void;
   onResetHiddenTracks: () => void;
   onLogout: () => void;
+  onSelectArtist?: (artistName: string) => void;
 }
 
 export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
@@ -65,6 +67,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
   onPlayTrack,
   onResetHiddenTracks,
   onLogout,
+  onSelectArtist,
 }) => {
   const [section, setSection] = useState<"overview" | "recent" | "eq">(initialSection);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
@@ -308,32 +311,65 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
                 </p>
               ) : (
                 stats.recentTracks.map((entry) => (
-                  <button
+                  <div
                     key={`drawer_rec_${entry.track.id}`}
-                    type="button"
-                    onClick={() => {
-                      onPlayTrack(entry.track);
-                      onClose();
-                    }}
-                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-[#2C2C2E] transition-colors"
+                    className="flex w-full items-center gap-3 rounded-lg p-2 hover:bg-[#2C2C2E] transition-colors"
                   >
-                    <img
-                      src={entry.track.coverUrl || DEFAULT_COVER_IMAGE}
-                      alt={entry.track.title}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="h-11 w-11 rounded-lg object-cover shrink-0 bg-[#2C2C2E]"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPlayTrack(entry.track);
+                        onClose();
+                      }}
+                      className="shrink-0 rounded-lg"
+                      aria-label={`Putar ${entry.track.title}`}
+                    >
+                      <img
+                        src={entry.track.coverUrl || DEFAULT_COVER_IMAGE}
+                        alt={entry.track.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="h-11 w-11 rounded-lg object-cover bg-[#2C2C2E]"
+                      />
+                    </button>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-white">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPlayTrack(entry.track);
+                          onClose();
+                        }}
+                        className="block max-w-full truncate text-left text-sm font-semibold text-white hover:underline"
+                      >
                         {entry.track.title}
-                      </p>
-                      <p className="truncate text-xs text-[#8E8E93]">
-                        {entry.track.artist} · {entry.playCount}x diputar
-                      </p>
+                      </button>
+                      <div className="truncate text-xs text-[#8E8E93]">
+                        <ArtistLinks
+                          artist={entry.track.artist}
+                          onSelectArtist={
+                            onSelectArtist
+                              ? (name) => {
+                                  onClose();
+                                  onSelectArtist(name);
+                                }
+                              : undefined
+                          }
+                        />{" "}
+                        · {entry.playCount}x diputar
+                      </div>
                     </div>
-                    <Play className="h-4 w-4 text-[#FA243C] shrink-0" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPlayTrack(entry.track);
+                        onClose();
+                      }}
+                      aria-label={`Putar ${entry.track.title}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#FA243C] hover:bg-white/10 shrink-0"
+                    >
+                      <Play className="h-4 w-4" />
+                    </button>
+                  </div>
                 ))
               )}
             </div>
