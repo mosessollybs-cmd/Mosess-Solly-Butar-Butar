@@ -305,8 +305,8 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
 
         {showUploadMenu && (
           <>
-            <div className="fixed inset-0 z-30" onClick={() => setShowUploadMenu(false)} />
-            <div className="absolute right-0 top-12 z-40 w-56 rounded-2xl border border-white/[0.08] bg-[#18181C]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+            <div className="fixed inset-0 z-40" onClick={() => setShowUploadMenu(false)} />
+            <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-white/[0.12] bg-[#141417] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.92)]">
               <button
                 type="button"
                 onClick={() => {

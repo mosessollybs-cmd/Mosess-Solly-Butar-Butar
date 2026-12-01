@@ -125,10 +125,10 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="fixed inset-0 z-[90] flex">
       {/* Dark backdrop */}
       <div
-        className="fixed inset-0 bg-[#09090B]/75 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-[#09090B]/80 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -136,7 +136,7 @@ export const ProfileSideDrawer: React.FC<ProfileSideDrawerProps> = ({
       {/* Slide-in Left Drawer */}
       <aside
         aria-label="Menu Profil & Pengaturan"
-        className="relative z-10 flex h-full w-[90vw] max-w-[380px] flex-col bg-[#141417]/95 backdrop-blur-xl border-r border-white/[0.08] shadow-2xl"
+        className="relative z-10 flex h-full w-[90vw] max-w-[380px] flex-col bg-[#141417] border-r border-white/[0.12] shadow-2xl"
       >
         <input
           ref={avatarInputRef}

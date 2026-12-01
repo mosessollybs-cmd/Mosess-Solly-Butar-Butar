@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Camera,
   ChevronLeft,
@@ -205,6 +206,8 @@ export default function App() {
   const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement | null>(null);
+  const profileButtonRef = useRef<HTMLButtonElement | null>(null);
+  const profileDropdownRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -279,6 +282,15 @@ export default function App() {
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
   const [profileDrawerTab, setProfileDrawerTab] = useState<"overview" | "recent" | "eq" | "settings">("overview");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [searchDropdownPos, setSearchDropdownPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const [profileDropdownPos, setProfileDropdownPos] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
 
   // Strictly FALSE on initial start: land directly on Home with compact Mini-Player
   const [isNowPlayingOpen, setIsNowPlayingOpen] = useState(false);
@@ -363,27 +375,44 @@ export default function App() {
     return locals;
   }, [activeProfile?.id]);
 
-  // Auto-close desktop Quick Search dropdown whenever the page scrolls, wheels, or user clicks outside
+  // Keep portaled desktop Quick Search dropdown anchored + auto-close on scroll/outside-click
+  useLayoutEffect(() => {
+    if (!desktopSearchFocused) {
+      setSearchDropdownPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const rect = searchBoxRef.current?.getBoundingClientRect();
+      if (rect) {
+        setSearchDropdownPos({
+          top: rect.bottom + 8,
+          left: rect.left,
+          width: rect.width,
+        });
+      }
+    };
+    updatePos();
+    window.addEventListener("resize", updatePos);
+    return () => window.removeEventListener("resize", updatePos);
+  }, [desktopSearchFocused]);
+
   useEffect(() => {
     if (!desktopSearchFocused) return;
-    const isInsideDropdown = (target: EventTarget | null) =>
+    const isInsideSearch = (target: EventTarget | null) =>
       Boolean(
-        searchDropdownRef.current &&
-          target instanceof Node &&
-          searchDropdownRef.current.contains(target)
+        target instanceof Node &&
+          (searchBoxRef.current?.contains(target) || searchDropdownRef.current?.contains(target))
       );
     const onScrollOrWheel = (e: Event) => {
-      if (isInsideDropdown(e.target)) return;
-      setDesktopSearchFocused(false);
-    };
-    const onPointerDown = (e: PointerEvent) => {
       if (
-        searchBoxRef.current &&
-        e.target instanceof Node &&
-        searchBoxRef.current.contains(e.target)
+        targetIsInside(e.target, searchDropdownRef.current)
       ) {
         return;
       }
+      setDesktopSearchFocused(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (isInsideSearch(e.target)) return;
       setDesktopSearchFocused(false);
     };
     const mainEl = mainScrollRef.current;
@@ -400,6 +429,61 @@ export default function App() {
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
     };
   }, [desktopSearchFocused]);
+
+  // Keep portaled desktop Profile Account menu anchored + auto-close on scroll/outside-click
+  useLayoutEffect(() => {
+    if (!accountMenuOpen) {
+      setProfileDropdownPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const rect = profileButtonRef.current?.getBoundingClientRect();
+      if (rect) {
+        setProfileDropdownPos({
+          top: rect.bottom + 8,
+          right: Math.max(12, window.innerWidth - rect.right),
+        });
+      }
+    };
+    updatePos();
+    window.addEventListener("resize", updatePos);
+    return () => window.removeEventListener("resize", updatePos);
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const isInsideProfile = (target: EventTarget | null) =>
+      Boolean(
+        target instanceof Node &&
+          (profileButtonRef.current?.contains(target) ||
+            profileDropdownRef.current?.contains(target))
+      );
+    const onScrollOrWheel = (e: Event) => {
+      if (targetIsInside(e.target, profileDropdownRef.current)) return;
+      setAccountMenuOpen(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (isInsideProfile(e.target)) return;
+      setAccountMenuOpen(false);
+    };
+    const mainEl = mainScrollRef.current;
+    mainEl?.addEventListener("scroll", onScrollOrWheel, { passive: true });
+    window.addEventListener("scroll", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("wheel", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("touchmove", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { capture: true });
+    return () => {
+      mainEl?.removeEventListener("scroll", onScrollOrWheel);
+      window.removeEventListener("scroll", onScrollOrWheel, { capture: true });
+      window.removeEventListener("wheel", onScrollOrWheel, { capture: true });
+      window.removeEventListener("touchmove", onScrollOrWheel, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+    };
+  }, [accountMenuOpen]);
+
+  function targetIsInside(target: EventTarget | null, el: HTMLElement | null): boolean {
+    return Boolean(el && target instanceof Node && el.contains(target));
+  }
 
   // Load profile-scoped library, hidden tracks, recent searches, and listening stats on login/switch
   useEffect(() => {
@@ -1237,8 +1321,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Desktop Top Global Navigation & Instant Search Bar */}
-      <header className="relative z-40 hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-[#09090B]/95 backdrop-blur-xl px-3 border-b border-white/[0.08]">
+      {/* Desktop Top Global Navigation & Instant Search Bar (Solid background, no backdrop-filter trap) */}
+      <header className="relative z-40 hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-[#09090B] px-3 border-b border-white/[0.08]">
         {/* Left: Brand + Back/Forward Arrows */}
         <div className="flex items-center gap-3 shrink-0">
           <button
@@ -1334,19 +1418,26 @@ export default function App() {
               </span>
             </form>
 
-            {/* Instant Search & Recent Searches Dropdown (Solid Opaque #141417 + High Z-Index + Anchored to Search Bar) */}
-            {desktopSearchFocused && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setDesktopSearchFocused(false)}
-                  onWheel={() => setDesktopSearchFocused(false)}
-                  onTouchMove={() => setDesktopSearchFocused(false)}
-                />
-                <div
-                  ref={searchDropdownRef}
-                  className="aura-scroll absolute top-full left-0 right-0 mt-2 z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#141417] p-3 shadow-[0_24px_60px_rgba(0,0,0,0.92)] space-y-2"
-                >
+            {/* Instant Search & Recent Searches Dropdown (Portaled to document.body at z-[90] with Solid #141417) */}
+            {desktopSearchFocused &&
+              searchDropdownPos &&
+              createPortal(
+                <>
+                  <div
+                    className="fixed inset-0 z-[80]"
+                    onClick={() => setDesktopSearchFocused(false)}
+                    onWheel={() => setDesktopSearchFocused(false)}
+                    onTouchMove={() => setDesktopSearchFocused(false)}
+                  />
+                  <div
+                    ref={searchDropdownRef}
+                    style={{
+                      top: `${searchDropdownPos.top}px`,
+                      left: `${searchDropdownPos.left}px`,
+                      width: `${searchDropdownPos.width}px`,
+                    }}
+                    className="aura-scroll fixed z-[90] max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.14] bg-[#141417] p-3 shadow-[0_24px_64px_rgba(0,0,0,0.96)] space-y-2"
+                  >
                 {searchQuery.trim() ? (
                   <>
                     <div className="flex items-center justify-between px-2">
@@ -1536,9 +1627,10 @@ export default function App() {
                     )}
                   </>
                 )}
-                </div>
-              </>
-            )}
+                  </div>
+                </>,
+                document.body
+              )}
           </div>
         </div>
 
@@ -1571,6 +1663,7 @@ export default function App() {
           </button>
 
           <button
+            ref={profileButtonRef}
             type="button"
             onClick={() => setAccountMenuOpen((v) => !v)}
             aria-label="Menu Akun"
@@ -1584,15 +1677,24 @@ export default function App() {
             />
           </button>
 
-          {accountMenuOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setAccountMenuOpen(false)}
-                onWheel={() => setAccountMenuOpen(false)}
-                onTouchMove={() => setAccountMenuOpen(false)}
-              />
-              <div className="absolute right-0 top-full mt-2 z-50 w-60 rounded-2xl border border-white/[0.12] bg-[#141417] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.92)]">
+          {accountMenuOpen &&
+            profileDropdownPos &&
+            createPortal(
+              <>
+                <div
+                  className="fixed inset-0 z-[80]"
+                  onClick={() => setAccountMenuOpen(false)}
+                  onWheel={() => setAccountMenuOpen(false)}
+                  onTouchMove={() => setAccountMenuOpen(false)}
+                />
+                <div
+                  ref={profileDropdownRef}
+                  style={{
+                    top: `${profileDropdownPos.top}px`,
+                    right: `${profileDropdownPos.right}px`,
+                  }}
+                  className="fixed z-[90] w-60 rounded-2xl border border-white/[0.14] bg-[#141417] p-1.5 shadow-[0_24px_64px_rgba(0,0,0,0.96)]"
+                >
                 <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-3 py-2.5 mb-1">
                   <img
                     src={activeProfile.avatarUrl}
@@ -1665,9 +1767,10 @@ export default function App() {
                   <LogOut className="h-4 w-4" />
                   <span>Keluar / Ganti Akun</span>
                 </button>
-              </div>
-            </>
-          )}
+                </div>
+              </>,
+              document.body
+            )}
         </div>
       </header>
 
