@@ -1135,12 +1135,12 @@ export default function App() {
         }}
       />
 
-      {/* Persistent Hidden Audio-Focused YouTube IFrame Host */}
+      {/* Persistent Hidden Official YouTube IFrame Audio Engine (>=200x200 off-screen for mobile & background reliability) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed bottom-0 right-0 h-px w-px overflow-hidden opacity-0"
+        className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[200px] w-[200px] overflow-hidden opacity-[0.001]"
       >
-        <div ref={ytContainerRef} />
+        <div ref={ytContainerRef} className="h-[200px] w-[200px]" />
       </div>
 
       {/* Lightweight Toast Notification */}

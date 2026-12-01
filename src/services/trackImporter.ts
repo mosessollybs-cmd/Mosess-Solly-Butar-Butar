@@ -168,69 +168,28 @@ export async function importAudioFiles(
 }
 
 export async function downloadOnlineTrackToOffline(track: Track): Promise<Track> {
-  let fetchUrl = track.streamUrl || "";
-  let targetVideoId = track.youtubeId;
+  const fetchUrl =
+    track.streamUrl && !/audio-ssl\.itunes\.apple\.com/i.test(track.streamUrl)
+      ? track.streamUrl
+      : "";
 
   if (!fetchUrl) {
-    const { resolveFullTrackStream } = await import("./musicApi");
-    const resolved = await resolveFullTrackStream(track);
-    if (resolved?.streamUrl) {
-      fetchUrl = resolved.streamUrl;
-    } else if (resolved?.youtubeId) {
-      targetVideoId = resolved.youtubeId;
-    }
-  }
-
-  if (!fetchUrl && track.sourceType === "youtube" && !targetVideoId) {
-    try {
-      const searchResp = await fetch(
-        `/api/online/search?q=${encodeURIComponent(track.searchQuery || `${track.title} ${track.artist}`)}`
-      );
-      if (searchResp.ok) {
-        const data = (await searchResp.json()) as { tracks?: Track[] };
-        targetVideoId = data.tracks?.[0]?.youtubeId;
-      }
-    } catch {
-      // ignore on static hosts
-    }
-  }
-
-  if (!fetchUrl && track.sourceType === "youtube" && targetVideoId) {
-    fetchUrl = `/api/online/yt-stream/${encodeURIComponent(targetVideoId)}`;
-  }
-
-  if (!fetchUrl) {
-    throw new Error("Lagu ini tidak mendukung unduhan langsung.");
+    throw new Error(
+      "Lagu streaming resmi diputar langsung via pemutar resmi; gunakan Impor File untuk musik offline lokal."
+    );
   }
 
   let resp: Response;
   try {
     resp = await fetch(fetchUrl);
   } catch {
-    throw new Error("Stream online ini tidak mengizinkan unduhan langsung; gunakan Impor File untuk musik offline.");
-  }
-  // If primary YouTube audio stream isn't cached on Piped/Invidious, try one fallback videoId
-  if (!resp.ok && track.sourceType === "youtube" && targetVideoId) {
-    const fbResp = await fetch(
-      `/api/online/youtube-fallback?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(
-        track.artist
-      )}&exclude=${encodeURIComponent(targetVideoId)}`
+    throw new Error(
+      "Stream online ini tidak mengizinkan unduhan langsung; gunakan Impor File untuk musik offline."
     );
-    if (fbResp.ok) {
-      const fbData = (await fbResp.json()) as { alternatives?: Track[] };
-      for (const alt of fbData.alternatives || []) {
-        if (!alt.youtubeId) continue;
-        const altResp = await fetch(`/api/online/yt-stream/${encodeURIComponent(alt.youtubeId)}`);
-        if (altResp.ok) {
-          resp = altResp;
-          break;
-        }
-      }
-    }
   }
 
   if (!resp.ok) {
-    throw new Error("Audio unduhan offline belum tersedia untuk lagu ini dari server streaming.");
+    throw new Error("Audio unduhan offline belum tersedia untuk lagu ini dari sumber.");
   }
 
   const blob = await resp.blob();

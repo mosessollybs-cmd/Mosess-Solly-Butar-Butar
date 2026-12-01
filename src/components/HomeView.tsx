@@ -29,20 +29,22 @@ import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jp
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
 
 export function chartItemToTrack(item: ChartTrack): Track {
-  const hdCover = upgradeArtworkToHD(item.coverUrl) || DEFAULT_COVER_IMAGE;
+  const ytThumb = item.youtubeId
+    ? `https://i.ytimg.com/vi/${item.youtubeId}/hqdefault.jpg`
+    : DEFAULT_COVER_IMAGE;
+  const hdCover = upgradeArtworkToHD(item.coverUrl) || ytThumb;
   return {
     id: item.id,
     youtubeId: item.youtubeId,
     title: item.title,
     artist: item.artist,
     album: item.album,
-    duration: item.duration && item.duration >= 60 ? item.duration : 210,
-    format: item.streamUrl ? "MP3 FULL" : "FULL TRACK",
+    duration: item.duration && item.duration >= 45 ? item.duration : 210,
+    format: item.youtubeId ? "OFFICIAL AUDIO" : "FULL TRACK",
     coverUrl: hdCover,
-    streamUrl: item.streamUrl,
-    sourceType: item.streamUrl ? "stream" : "youtube",
+    sourceType: "youtube",
     searchQuery: `${item.title} ${item.artist}`,
-    downloadable: Boolean(item.streamUrl),
+    downloadable: false,
     genre: item.genre,
     moodCategory: item.moodCategory,
     isExplicit: item.isExplicit,

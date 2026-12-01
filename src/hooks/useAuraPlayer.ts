@@ -20,8 +20,7 @@ import {
 } from "../services/colorExtractor";
 import {
   fetchSmartRadioTracks,
-  getAlternateAudiusUrls,
-  resolveDirectAudioUrlForYouTube,
+  fetchYouTubeAlternatives,
   resolveFullTrackStream,
 } from "../services/musicApi";
 
@@ -302,6 +301,9 @@ export function useAuraPlayer(
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
   const pendingYtIdRef = useRef<string | null>(null);
+  const currentYtIdRef = useRef<string | null>(null);
+  const failedYtIdsRef = useRef<string[]>([]);
+  const ytFallbackInFlightRef = useRef<boolean>(false);
   const onTrackStartedRef = useRef(onTrackStarted);
   onTrackStartedRef.current = onTrackStarted;
 
@@ -423,9 +425,12 @@ export function useAuraPlayer(
     [clearStreamWatchdog]
   );
 
+  const handleYouTubeErrorOrStallRef = useRef<(session: number) => void>(() => {});
+
   const ensureYouTubePlayer = useCallback(
     (videoIdToPlay: string, session: number) => {
       clearStreamWatchdog();
+      currentYtIdRef.current = videoIdToPlay;
       pendingYtIdRef.current = videoIdToPlay;
       activeEngineRef.current = "youtube-iframe";
       setIsUsingIframe(true);
@@ -438,12 +443,9 @@ export function useAuraPlayer(
           activeEngineRef.current === "youtube-iframe" &&
           currentTimeRef.current < 0.25
         ) {
-          reportStreamUnavailable(
-            session,
-            "Stream lagu belum merespons. Coba putar lagi atau pilih lagu lain."
-          );
+          handleYouTubeErrorOrStallRef.current(session);
         }
-      }, 6500);
+      }, 7000);
 
       const createPlayer = () => {
         if (!ytContainerRef.current || !window.YT?.Player) return;
@@ -452,33 +454,51 @@ export function useAuraPlayer(
             try {
               ytPlayerRef.current.loadVideoById(pendingYtIdRef.current);
               ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+              ytPlayerRef.current.playVideo();
             } catch {
-              reportStreamUnavailable(session, "Pemutar audio eksternal gagal memuat lagu ini.");
+              handleYouTubeErrorOrStallRef.current(session);
             }
             pendingYtIdRef.current = null;
           }
           return;
         }
 
-        ytPlayerRef.current = new window.YT.Player(ytContainerRef.current, {
-          height: "180",
-          width: "320",
+        const hostEl = ytContainerRef.current;
+        hostEl.innerHTML = "";
+        const mountEl = document.createElement("div");
+        mountEl.className = "h-[200px] w-[200px]";
+        hostEl.appendChild(mountEl);
+
+        ytPlayerRef.current = new window.YT.Player(mountEl, {
+          height: "200",
+          width: "200",
           videoId: videoIdToPlay,
           playerVars: {
             autoplay: 1,
             controls: 0,
             disablekb: 1,
+            enablejsapi: 1,
+            fs: 0,
+            iv_load_policy: 3,
             modestbranding: 1,
             playsinline: 1,
             rel: 0,
+            origin: typeof window !== "undefined" ? window.location.origin : "",
           },
           events: {
             onReady: (event) => {
               ytReadyRef.current = true;
               event.target.setVolume(Math.round(settingsRef.current.volume * 100));
-              if (pendingYtIdRef.current) {
-                event.target.loadVideoById(pendingYtIdRef.current);
-                pendingYtIdRef.current = null;
+              const pending = pendingYtIdRef.current;
+              pendingYtIdRef.current = null;
+              try {
+                if (pending && pending !== videoIdToPlay) {
+                  event.target.loadVideoById(pending);
+                } else {
+                  event.target.playVideo();
+                }
+              } catch {
+                // ignore transient ready error
               }
               setIsLoadingTrack(false);
             },
@@ -489,6 +509,7 @@ export function useAuraPlayer(
               if (!YTState) return;
               if (state === YTState.PLAYING) {
                 clearStreamWatchdog();
+                ytFallbackInFlightRef.current = false;
                 setIsPlaying(true);
                 setIsLoadingTrack(false);
                 setPlaybackError(null);
@@ -512,10 +533,7 @@ export function useAuraPlayer(
             },
             onError: () => {
               if (activeEngineRef.current !== "youtube-iframe") return;
-              reportStreamUnavailable(
-                playbackSessionRef.current,
-                "Stream lagu ini dibatasi oleh penyedia sumber."
-              );
+              handleYouTubeErrorOrStallRef.current(playbackSessionRef.current);
             },
           },
         });
@@ -532,7 +550,7 @@ export function useAuraPlayer(
         tag.src = "https://www.youtube.com/iframe_api";
         tag.onerror = () => {
           if (session === playbackSessionRef.current) {
-            reportStreamUnavailable(session, "Gagal memuat pemutar sumber eksternal.");
+            reportStreamUnavailable(session, "Gagal memuat YouTube IFrame Player API.");
           }
         };
         document.head.appendChild(tag);
@@ -547,9 +565,49 @@ export function useAuraPlayer(
     [clearStreamWatchdog, notifyTimeSubscribers, reportStreamUnavailable]
   );
 
+  handleYouTubeErrorOrStallRef.current = (session: number) => {
+    if (session !== playbackSessionRef.current || ytFallbackInFlightRef.current) return;
+    clearStreamWatchdog();
+    const failedId = currentYtIdRef.current;
+    if (failedId && !failedYtIdsRef.current.includes(failedId)) {
+      failedYtIdsRef.current.push(failedId);
+    }
+    const track = currentTrackRef.current;
+    if (!track || failedYtIdsRef.current.length >= 3 || !navigator.onLine) {
+      reportStreamUnavailable(
+        session,
+        "Lagu ini dibatasi untuk diputar di embed; coba pilih rilisan resmi lain."
+      );
+      return;
+    }
+
+    ytFallbackInFlightRef.current = true;
+    void fetchYouTubeAlternatives(track.title, track.artist, failedYtIdsRef.current)
+      .then((alternatives) => {
+        ytFallbackInFlightRef.current = false;
+        if (session !== playbackSessionRef.current) return;
+        const nextAlt = alternatives.find(
+          (alt) => alt.youtubeId && !failedYtIdsRef.current.includes(alt.youtubeId)
+        );
+        if (nextAlt?.youtubeId) {
+          ensureYouTubePlayer(nextAlt.youtubeId, session);
+        } else {
+          reportStreamUnavailable(
+            session,
+            "Versi audio resmi tidak tersedia untuk diputar saat ini."
+          );
+        }
+      })
+      .catch(() => {
+        ytFallbackInFlightRef.current = false;
+        if (session === playbackSessionRef.current) {
+          reportStreamUnavailable(session, "Gagal beralih ke sumber audio resmi lain.");
+        }
+      });
+  };
+
   /**
-   * Attempts to play a single URL cleanly via corsAudio (5-band EQ enabled) or fallbackAudio
-   * (non-CORS HTML5 fallback), calling `.load()` explicitly so mobile browsers never stall at 0:00.
+   * Plays a direct user-entered non-YouTube audio stream URL (.mp3/.m4a/.aac) via HTML5 <audio>.
    */
   const tryPlayHtmlAudioCandidate = useCallback(
     async (streamUrl: string, session: number): Promise<boolean> => {
@@ -610,17 +668,8 @@ export function useAuraPlayer(
     [ensureAudioGraph, stopOtherEngines]
   );
 
-  /**
-   * Plays an online full stream URL via HTML5 <audio> with automatic mirror + direct audio
-   * extraction + full-track re-resolution before reporting unavailable.
-   */
   const startStreamAudioSync = useCallback(
-    async (
-      streamUrl: string,
-      session: number,
-      track?: Track,
-      abortSignal?: AbortSignal
-    ) => {
+    async (streamUrl: string, session: number, abortSignal?: AbortSignal) => {
       clearStreamWatchdog();
       ensureAudioGraph();
 
@@ -636,102 +685,25 @@ export function useAuraPlayer(
         ) {
           reportStreamUnavailable(session, "Stream tidak merespons — silakan pilih lagu lain.");
         }
-      }, 9500);
-
-      const candidates = [streamUrl, ...getAlternateAudiusUrls(streamUrl)];
-      for (const candidateUrl of candidates) {
-        if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-        const ok = await tryPlayHtmlAudioCandidate(candidateUrl, session);
-        if (ok) {
-          if (session !== playbackSessionRef.current) return;
-          clearStreamWatchdog();
-          setIsPlaying(true);
-          setIsLoadingTrack(false);
-          setPlaybackError(null);
-          setAudioMode("stream");
-          setAudioStatusReason(null);
-          return;
-        }
-      }
+      }, 9000);
 
       if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-
-      // Fallback 1: If track has a verified youtubeId, try direct HTML5 audio stream or IFrame
-      if (track?.youtubeId) {
-        const directUrls = await resolveDirectAudioUrlForYouTube(track.youtubeId, abortSignal);
-        for (const directUrl of directUrls) {
-          if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-          const ok = await tryPlayHtmlAudioCandidate(directUrl, session);
-          if (ok) {
-            if (session !== playbackSessionRef.current) return;
-            clearStreamWatchdog();
-            setIsPlaying(true);
-            setIsLoadingTrack(false);
-            setPlaybackError(null);
-            setAudioMode("stream");
-            return;
-          }
-        }
-        if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-        stopOtherEngines("youtube-iframe");
-        ensureYouTubePlayer(track.youtubeId, session);
+      const ok = await tryPlayHtmlAudioCandidate(streamUrl, session);
+      if (ok && session === playbackSessionRef.current) {
+        clearStreamWatchdog();
+        setIsPlaying(true);
+        setIsLoadingTrack(false);
+        setPlaybackError(null);
+        setAudioMode("stream");
+        setAudioStatusReason(null);
         return;
       }
 
-      // Fallback 2: Re-resolve fresh full stream without cached streamUrl
-      if (track && navigator.onLine) {
-        const refreshed = await resolveFullTrackStream(
-          { ...track, streamUrl: undefined },
-          abortSignal
-        ).catch(() => null);
-        if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-
-        if (refreshed?.streamUrl && refreshed.streamUrl !== streamUrl) {
-          const ok = await tryPlayHtmlAudioCandidate(refreshed.streamUrl, session);
-          if (ok) {
-            if (session !== playbackSessionRef.current) return;
-            clearStreamWatchdog();
-            setIsPlaying(true);
-            setIsLoadingTrack(false);
-            setPlaybackError(null);
-            setAudioMode("stream");
-            return;
-          }
-        }
-        if (refreshed?.youtubeId) {
-          const directUrls = await resolveDirectAudioUrlForYouTube(
-            refreshed.youtubeId,
-            abortSignal
-          );
-          for (const directUrl of directUrls) {
-            if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-            const ok = await tryPlayHtmlAudioCandidate(directUrl, session);
-            if (ok) {
-              clearStreamWatchdog();
-              setIsPlaying(true);
-              setIsLoadingTrack(false);
-              setPlaybackError(null);
-              setAudioMode("stream");
-              return;
-            }
-          }
-          if (session !== playbackSessionRef.current || abortSignal?.aborted) return;
-          stopOtherEngines("youtube-iframe");
-          ensureYouTubePlayer(refreshed.youtubeId, session);
-          return;
-        }
+      if (session === playbackSessionRef.current && !abortSignal?.aborted) {
+        reportStreamUnavailable(session, "URL stream audio gagal diputar.");
       }
-
-      reportStreamUnavailable(session, "Stream gagal dimuat atau diblokir oleh sumber.");
     },
-    [
-      clearStreamWatchdog,
-      ensureAudioGraph,
-      ensureYouTubePlayer,
-      reportStreamUnavailable,
-      stopOtherEngines,
-      tryPlayHtmlAudioCandidate,
-    ]
+    [clearStreamWatchdog, ensureAudioGraph, reportStreamUnavailable, tryPlayHtmlAudioCandidate]
   );
 
   const refillSmartRadioIfNeeded = useCallback(
@@ -789,6 +761,8 @@ export function useAuraPlayer(
       if (!track) return;
 
       clearStreamWatchdog();
+      failedYtIdsRef.current = [];
+      ytFallbackInFlightRef.current = false;
       const session = ++playbackSessionRef.current;
       if (activeFetchAbortRef.current) {
         activeFetchAbortRef.current.abort();
@@ -796,7 +770,6 @@ export function useAuraPlayer(
       const abortCtrl = new AbortController();
       activeFetchAbortRef.current = abortCtrl;
 
-      // Immediately update active track, set isPlaying = true, and initialize timer
       const initialDur = track.duration && track.duration >= 30 ? track.duration : 210;
       durationRef.current = initialDur;
       notifyTimeSubscribers(0, initialDur);
@@ -851,13 +824,17 @@ export function useAuraPlayer(
         return;
       }
 
-      // 2. Direct Full-Duration Online Stream (Audius MP3 FULL / direct audio URL)
-      if (track.streamUrl && !/audio-ssl\.itunes\.apple\.com/i.test(track.streamUrl)) {
-        void startStreamAudioSync(track.streamUrl, session, track, abortCtrl.signal);
+      // 2. Explicit user-pasted direct audio URL (.mp3/.m4a/.aac)
+      if (
+        track.sourceType === "stream" &&
+        track.streamUrl &&
+        !/audio-ssl\.itunes\.apple\.com|audius|piped|invidious/i.test(track.streamUrl)
+      ) {
+        void startStreamAudioSync(track.streamUrl, session, abortCtrl.signal);
         return;
       }
 
-      // 3. Offline & online track without cached stream -> inform user cleanly
+      // 3. Offline guard for online catalog tracks
       if (!navigator.onLine) {
         reportStreamUnavailable(
           session,
@@ -866,7 +843,15 @@ export function useAuraPlayer(
         return;
       }
 
-      // 4. Resolve full stream (Audius first -> Direct Audio Proxy -> Piped/Invidious/YouTube) cleanly
+      // 4. Primary Online Engine: Official Hidden YouTube IFrame Player API
+      // Invoke synchronously when verified youtubeId already exists (preserves mobile user-gesture autoplay!)
+      if (track.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(track.youtubeId)) {
+        stopOtherEngines("youtube-iframe");
+        ensureYouTubePlayer(track.youtubeId, session);
+        return;
+      }
+
+      // 5. Otherwise resolve verified Official Topic/Audio youtubeId via Express server first
       try {
         const resolved = await Promise.race<Track | null>([
           resolveFullTrackStream(track, abortCtrl.signal),
@@ -876,30 +861,12 @@ export function useAuraPlayer(
         ]);
         if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
 
-        if (resolved?.streamUrl) {
+        const vid = resolved?.youtubeId;
+        if (vid && /^[a-zA-Z0-9_-]{11}$/.test(vid)) {
           const nextList = [...list];
-          nextList[idx] = resolved;
+          nextList[idx] = { ...track, ...resolved, youtubeId: vid, sourceType: "youtube" };
           setQueue(nextList);
           queueRef.current = nextList;
-          void startStreamAudioSync(resolved.streamUrl, session, resolved, abortCtrl.signal);
-          return;
-        }
-
-        const vid = resolved?.youtubeId || track.youtubeId;
-        if (vid) {
-          const directUrls = await resolveDirectAudioUrlForYouTube(vid, abortCtrl.signal);
-          if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
-
-          if (directUrls.length > 0) {
-            void startStreamAudioSync(
-              directUrls[0],
-              session,
-              { ...(resolved || track), youtubeId: vid },
-              abortCtrl.signal
-            );
-            return;
-          }
-
           stopOtherEngines("youtube-iframe");
           ensureYouTubePlayer(vid, session);
           return;
@@ -908,7 +875,7 @@ export function useAuraPlayer(
         if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
       }
 
-      reportStreamUnavailable(session, "Stream audio lagu ini belum tersedia.");
+      reportStreamUnavailable(session, "Audio resmi lagu ini belum tersedia.");
     },
     [
       clearStreamWatchdog,
@@ -1069,7 +1036,7 @@ export function useAuraPlayer(
 
     if (activeEngineRef.current === "youtube-iframe") {
       if (!ytPlayerRef.current || !ytReadyRef.current) {
-        reportStreamUnavailable(playbackSessionRef.current, "Pemutar audio belum siap.");
+        await loadAndPlayIndex(Math.max(0, queueIndexRef.current), queueRef.current);
         return;
       }
       ytPlayerRef.current.playVideo();
@@ -1358,12 +1325,23 @@ export function useAuraPlayer(
     return () => clearInterval(timer);
   }, [isPlaying, notifyTimeSubscribers]);
 
-  // Keep root <audio> elements anchored in document.body & keep AudioContext alive on return to foreground
+  // Preload official YouTube IFrame API early & keep root <audio> elements anchored in document.body
   useEffect(() => {
     const graph = graphRef.current;
     if (document.body) {
       if (!graph.corsAudio.isConnected) document.body.appendChild(graph.corsAudio);
       if (!graph.fallbackAudio.isConnected) document.body.appendChild(graph.fallbackAudio);
+    }
+
+    if (
+      typeof document !== "undefined" &&
+      !window.YT?.Player &&
+      !document.querySelector('script[src*="youtube.com/iframe_api"]')
+    ) {
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      tag.async = true;
+      document.head.appendChild(tag);
     }
 
     const onVisibilityChange = () => {
@@ -1466,12 +1444,19 @@ export function useAuraPlayer(
     const graph = graphRef.current;
     if (sleepRemaining <= 0) {
       if (isPlaying) {
-        void togglePlayPause();
+        pausePlayback();
       }
       if (graph.gainNode) {
         graph.gainNode.gain.value = settingsRef.current.volume;
       }
       graph.fallbackAudio.volume = settingsRef.current.volume;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+        } catch {
+          // ignore
+        }
+      }
       setSleepRemaining(null);
       setSleepTotalMinutes(null);
       return;
@@ -1483,13 +1468,20 @@ export function useAuraPlayer(
         graph.gainNode.gain.value = fadedVol;
       }
       graph.fallbackAudio.volume = fadedVol;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(fadedVol * 100));
+        } catch {
+          // ignore
+        }
+      }
     }
 
     const id = setTimeout(() => {
       setSleepRemaining((prev) => (prev !== null ? prev - 1 : null));
     }, 1000);
     return () => clearTimeout(id);
-  }, [sleepRemaining, isPlaying, togglePlayPause]);
+  }, [sleepRemaining, isPlaying, pausePlayback]);
 
   const setSleepTimer = useCallback((minutes: number | null) => {
     const graph = graphRef.current;
@@ -1502,6 +1494,13 @@ export function useAuraPlayer(
         graph.gainNode.gain.value = settingsRef.current.volume;
       }
       graph.fallbackAudio.volume = settingsRef.current.volume;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+        } catch {
+          // ignore
+        }
+      }
       return;
     }
     setSleepTotalMinutes(minutes);
@@ -1517,6 +1516,13 @@ export function useAuraPlayer(
         graph.gainNode.gain.value = settingsRef.current.volume;
       }
       graph.fallbackAudio.volume = settingsRef.current.volume;
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+        } catch {
+          // ignore
+        }
+      }
     }
     sleepAtTrackEndRef.current = enabled;
     setSleepAtTrackEndState(enabled);

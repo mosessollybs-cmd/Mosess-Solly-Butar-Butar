@@ -1,7 +1,6 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
-import { Readable } from "stream";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { CURATED_TOP_HITS_ORIGINAL } from "./src/data/officialHits";
@@ -23,19 +22,6 @@ const ai = new GoogleGenAI({
   },
 });
 
-const PIPED_INSTANCES = [
-  "https://pipedapi.kavin.rocks",
-  "https://pipedapi.tokhmi.xyz",
-  "https://api.piped.private.coffee",
-  "https://pipedapi.moomoo.me",
-];
-
-const INVIDIOUS_INSTANCES = [
-  "https://inv.tux.pizza",
-  "https://vid.puffyan.us",
-  "https://invidious.nerdvpn.de",
-];
-
 type MoodCategory =
   | "R&B & Chill"
   | "Pop Barat"
@@ -56,6 +42,7 @@ interface NormalizedChartTrack {
   regionTag?: "Global" | "Indonesia";
   moodCategory?: MoodCategory;
   duration?: number;
+  youtubeId?: string;
 }
 
 let cachedTopHits: { items: NormalizedChartTrack[]; expiresAt: number } | null = null;
@@ -68,7 +55,7 @@ async function fetchOfficialArtworkMeta(
   try {
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
       `${title} ${artist}`
-    )}&entity=song&limit=1`;
+    )}&media=music&entity=song&limit=1`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
     if (!resp.ok) return { coverUrl: "" };
     const json = (await resp.json()) as {
@@ -81,7 +68,7 @@ async function fetchOfficialArtworkMeta(
     const first = json.results?.[0];
     if (!first) return { coverUrl: "" };
     return {
-      coverUrl: (first.artworkUrl100 || "").replace(/\/\d+x\d+bb\./, "/800x800bb."),
+      coverUrl: (first.artworkUrl100 || "").replace(/\/\d+x\d+bb\./, "/1000x1000bb."),
       album: first.collectionName,
       duration: first.trackTimeMillis ? Math.round(first.trackTimeMillis / 1000) : undefined,
     };
@@ -97,19 +84,21 @@ async function getCuratedTopHitsOriginal(): Promise<NormalizedChartTrack[]> {
 
   const enriched = await Promise.all(
     CURATED_TOP_HITS_ORIGINAL.map(async (seed, idx) => {
-      const meta = await fetchOfficialArtworkMeta(seed.title, seed.artist);
+      const hasCover = Boolean(seed.coverUrl && /^https:\/\//i.test(seed.coverUrl));
+      const meta = hasCover ? null : await fetchOfficialArtworkMeta(seed.title, seed.artist);
       return {
         id: `tophit_${idx + 1}_${seed.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
         rank: idx + 1,
         title: seed.title,
         artist: seed.artist,
-        album: meta.album || seed.album,
+        album: meta?.album || seed.album,
         genre: seed.genre,
-        coverUrl: meta.coverUrl || "",
+        coverUrl: seed.coverUrl || meta?.coverUrl || "",
         country: seed.country,
         regionTag: seed.regionTag,
         moodCategory: seed.moodCategory,
-        duration: meta.duration || seed.duration,
+        duration: meta?.duration || seed.duration,
+        youtubeId: seed.youtubeId,
       };
     })
   );
@@ -210,24 +199,24 @@ interface RawYouTubeCandidate {
 }
 
 const NON_ORIGINAL_RE =
-  /\b(flip|re[-\s]?flex|reflex|bootleg|rework|mashup|vip\s*mix|club\s*mix|extended\s*mix|dj\s*mix|free\s*download|unofficial|unfinished|type\s*beat|cover|karaoke|instrumental|sped\s*up|slowed|reverb|nightcore|8d\s*audio|ai\s*cover|ai\s*version|ai\s*generated|suno|udio|parody|tutorial|reaction|synthesia|lirik\s*cover|acoustic\s*cover|guitar\s*cover|piano\s*cover)\b/i;
+  /\b(flip|re[-\s]?flex|reflex|remix|remixed|bootleg|rework|mashup|vip\s*mix|club\s*mix|extended\s*mix|dj\s*mix|free\s*download|unofficial|unfinished|type\s*beat|cover|karaoke|instrumental|sped\s*up|slowed|reverb|nightcore|8d\s*audio|\b8d\b|ai\s*cover|ai\s*version|ai\s*generated|suno|udio|parody|tutorial|reaction|synthesia|lirik\s*cover|acoustic\s*cover|guitar\s*cover|piano\s*cover|reupload|ringtone|lyrics\s*&\s*meaning|behind\s*the\s*lyrics|verified\s*\||genius)\b/i;
 
 function isRejectedNonOriginal(title: string, uploader: string, rawUserQuery: string): boolean {
   const qLower = rawUserQuery.toLowerCase();
   const combined = `${title} ${uploader}`;
+  if (
+    /\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b/.test(combined) ||
+    /free\s*download|ai\s*cover|unofficial|reupload|suno|udio/i.test(combined)
+  ) {
+    return true;
+  }
   if (NON_ORIGINAL_RE.test(combined)) {
     const matched = combined.match(NON_ORIGINAL_RE)?.[0]?.toLowerCase() || "";
     const normMod = matched.replace(/[\s-]+/g, "");
     const normQ = qLower.replace(/[\s-]+/g, "");
     if (!qLower.includes(matched) && !normQ.includes(normMod)) return true;
   }
-  if (/\b(remix|remixed)\b/i.test(combined) && !qLower.includes("remix")) {
-    return true;
-  }
   if (/\bedit\b/i.test(title) && !/\bradio\s*edit\b/i.test(title) && !qLower.includes("edit")) {
-    return true;
-  }
-  if (/\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b/.test(combined)) {
     return true;
   }
   return false;
@@ -240,25 +229,25 @@ function scoreOfficialCandidate(c: RawYouTubeCandidate, rawUserQuery: string): n
 
   // Auto-generated YouTube Topic channels are 100% official studio audio & rarely embed-blocked
   if (/\s-\s*topic$/i.test(c.uploader)) {
-    score += 130;
+    score += 150;
   }
   if (titleLower.includes("official audio")) {
-    score += 85;
+    score += 100;
   } else if (titleLower.includes("official lyric")) {
-    score += 55;
+    score += 60;
   } else if (titleLower.includes("audio")) {
     score += 30;
   }
 
   if (uploaderLower.includes("vevo") || uploaderLower.includes("official")) {
-    score += 35;
+    score += 45;
   }
 
   if (/\b(official\s*music\s*video|music\s*video|m\/v|\bmv\b)\b/i.test(titleLower)) {
-    score -= 25;
+    score -= 10;
   }
   if (/\blive\b/i.test(titleLower) && !rawUserQuery.toLowerCase().includes("live")) {
-    score -= 40;
+    score -= 55;
   }
 
   const tokens = rawUserQuery
@@ -267,7 +256,7 @@ function scoreOfficialCandidate(c: RawYouTubeCandidate, rawUserQuery: string): n
     .filter((w) => w.length > 2);
   for (const tok of tokens) {
     if (titleLower.includes(tok) || uploaderLower.includes(tok)) {
-      score += 10;
+      score += 14;
     }
   }
 
@@ -284,71 +273,24 @@ const searchCache = new Map<
   { items: NormalizedYouTubeTrack[]; expiresAt: number }
 >();
 
-async function fetchPipedSearch(base: string, searchTerm: string): Promise<RawYouTubeCandidate[]> {
-  const resp = await fetch(
-    `${base}/search?q=${encodeURIComponent(searchTerm)}&filter=music_songs`,
-    { signal: AbortSignal.timeout(2600) }
-  );
-  if (!resp.ok) throw new Error("piped search error");
-  const json = (await resp.json()) as {
-    items?: Array<{
-      url?: string;
-      title?: string;
-      uploaderName?: string;
-      duration?: number;
-      thumbnail?: string;
-    }>;
-  };
-  const items = (json.items || [])
-    .map((item) => {
-      const match = item.url?.match(/v=([a-zA-Z0-9_-]{11})/);
-      const videoId = match?.[1] || "";
-      const dur = Number(item.duration || 0);
-      if (!videoId || dur < 60 || dur > 900) return null;
-      return {
-        videoId,
-        title: item.title || "Official Audio",
-        uploader: item.uploaderName || "Artist",
-        duration: dur,
-        thumbnail: item.thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      };
-    })
-    .filter((x): x is RawYouTubeCandidate => Boolean(x));
-  if (items.length === 0) throw new Error("empty");
-  return items;
-}
+const embedCheckCache = new Map<string, { ok: boolean; expiresAt: number }>();
 
-async function fetchInvidiousSearch(
-  base: string,
-  searchTerm: string
-): Promise<RawYouTubeCandidate[]> {
-  const resp = await fetch(
-    `${base}/api/v1/search?q=${encodeURIComponent(searchTerm)}&type=video`,
-    { signal: AbortSignal.timeout(2600) }
-  );
-  if (!resp.ok) throw new Error("invidious search error");
-  const rows = (await resp.json()) as Array<{
-    videoId?: string;
-    title?: string;
-    author?: string;
-    lengthSeconds?: number;
-  }>;
-  const items = (Array.isArray(rows) ? rows : [])
-    .map((r) => {
-      const videoId = r.videoId || "";
-      const dur = Number(r.lengthSeconds || 0);
-      if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId) || dur < 60 || dur > 900) return null;
-      return {
-        videoId,
-        title: r.title || "Official Audio",
-        uploader: r.author || "Artist",
-        duration: dur,
-        thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      };
-    })
-    .filter((x): x is RawYouTubeCandidate => Boolean(x));
-  if (items.length === 0) throw new Error("empty");
-  return items;
+async function isYouTubeEmbeddable(videoId: string): Promise<boolean> {
+  const cached = embedCheckCache.get(videoId);
+  if (cached && Date.now() < cached.expiresAt) return cached.ok;
+  try {
+    const resp = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(
+        `https://www.youtube.com/watch?v=${videoId}`
+      )}&format=json`,
+      { signal: AbortSignal.timeout(2500) }
+    );
+    const ok = resp.ok;
+    embedCheckCache.set(videoId, { ok, expiresAt: Date.now() + 30 * 60 * 1000 });
+    return ok;
+  } catch {
+    return true;
+  }
 }
 
 async function fetchDirectYouTubeHtmlSearch(searchTerm: string): Promise<RawYouTubeCandidate[]> {
@@ -361,7 +303,7 @@ async function fetchDirectYouTubeHtmlSearch(searchTerm: string): Promise<RawYouT
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
       "Accept-Language": "en-US,en;q=0.9,id;q=0.8",
     },
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(5500),
   });
   if (!resp.ok) throw new Error("yt html error");
   const html = await resp.text();
@@ -377,7 +319,7 @@ async function fetchDirectYouTubeHtmlSearch(searchTerm: string): Promise<RawYouT
   const stack: unknown[] = [data];
   const seen = new Set<string>();
 
-  while (stack.length > 0 && results.length < 20) {
+  while (stack.length > 0 && results.length < 24) {
     const node = stack.pop();
     if (!node || typeof node !== "object") continue;
     const obj = node as Record<string, unknown>;
@@ -392,7 +334,7 @@ async function fetchDirectYouTubeHtmlSearch(searchTerm: string): Promise<RawYouT
         const uploader = ownerRuns?.map((r) => r.text || "").join("") || "Artist";
         const lengthText = (vr.lengthText as { simpleText?: string })?.simpleText || "";
         const duration = parseYouTubeDuration(lengthText);
-        if (duration >= 60 && duration <= 900) {
+        if (duration >= 55 && duration <= 720) {
           results.push({
             videoId,
             title,
@@ -424,11 +366,7 @@ async function fetchYouTubeCandidatesForQuery(searchTerm: string): Promise<RawYo
   }
 
   try {
-    const items = await Promise.any([
-      ...PIPED_INSTANCES.map((base) => fetchPipedSearch(base, searchTerm)),
-      ...INVIDIOUS_INSTANCES.map((base) => fetchInvidiousSearch(base, searchTerm)),
-      fetchDirectYouTubeHtmlSearch(searchTerm),
-    ]);
+    const items = await fetchDirectYouTubeHtmlSearch(searchTerm);
     candidatesCache.set(cacheKey, {
       items,
       expiresAt: Date.now() + 30 * 60 * 1000,
@@ -439,7 +377,30 @@ async function fetchYouTubeCandidatesForQuery(searchTerm: string): Promise<RawYo
   }
 }
 
-// Search 100% official studio audio ("Official Audio" + "Topic") excluding covers/AI/remixes
+function cleanDisplayMeta(rawTitle: string, rawUploader: string): { title: string; artist: string } {
+  let title = rawTitle
+    .replace(/\[(?:official|lyric|lyrics|audio|hd|hq|mv|video)[^\]]*\]/gi, "")
+    .replace(
+      /\((?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?(?:\s*video)?)|lyric(?:s)?(?:\s*video)?|audio|hd|hq)\)/gi,
+      ""
+    )
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  let artist = rawUploader.replace(/\s*-\s*Topic$/i, "").replace(/\s*VEVO$/i, "").trim() || "Artist";
+  const dashSplit = title.match(/^([^–-]{2,42}?)\s[-–]\s(.{2,})$/);
+  if (dashSplit) {
+    const candA = dashSplit[1].trim();
+    const candT = dashSplit[2].trim();
+    if (candA.length >= 2 && candT.length >= 2) {
+      artist = candA;
+      title = candT;
+    }
+  }
+  return { title: title || rawTitle, artist };
+}
+
+// Search 100% official studio audio ("Official Audio" + "Topic") directly on YouTube
 async function searchOfficialYouTubeAudio(
   rawQuery: string,
   limit = 12,
@@ -454,12 +415,12 @@ async function searchOfficialYouTubeAudio(
   }
 
   const hasSuffix = /\b(official audio|topic|official lyric)\b/i.test(rawQuery);
-  const queryOfficial = hasSuffix ? rawQuery : `${rawQuery} Official Audio`;
   const queryTopic = hasSuffix ? rawQuery : `${rawQuery} Topic`;
+  const queryOfficial = hasSuffix ? rawQuery : `${rawQuery} Official Audio`;
 
-  const [officialList, topicList] = await Promise.all([
-    fetchYouTubeCandidatesForQuery(queryOfficial),
+  const [topicList, officialList] = await Promise.all([
     fetchYouTubeCandidatesForQuery(queryTopic),
+    fetchYouTubeCandidatesForQuery(queryOfficial),
   ]);
 
   const byId = new Map<string, RawYouTubeCandidate>();
@@ -471,27 +432,41 @@ async function searchOfficialYouTubeAudio(
     }
   }
 
-  const ranked = Array.from(byId.values())
+  const preRanked = Array.from(byId.values())
     .sort((a, b) => scoreOfficialCandidate(b, rawQuery) - scoreOfficialCandidate(a, rawQuery))
-    .slice(0, limit);
+    .slice(0, Math.max(limit + 4, 10));
 
-  const normalized = ranked.map((c) => {
-    const isTopic = /\s-\s*topic$/i.test(c.uploader);
-    return {
-      id: `yt_${c.videoId}`,
-      externalId: c.videoId,
-      youtubeId: c.videoId,
-      title: c.title,
-      artist: c.uploader.replace(/\s*-\s*Topic$/i, "").replace(/\s*VEVO$/i, "").trim(),
-      album: isTopic ? "Official Topic Audio" : "Official Studio Audio",
-      duration: c.duration,
-      coverUrl: c.thumbnail || `https://i.ytimg.com/vi/${c.videoId}/hqdefault.jpg`,
-      sourceType: "youtube" as const,
-      downloadable: true,
-      format: isTopic ? "TOPIC AUDIO" : "OFFICIAL AUDIO",
-      searchQuery: rawQuery,
-    };
-  });
+  const embedChecks = await Promise.all(
+    preRanked.map((c) => isYouTubeEmbeddable(c.videoId).catch(() => true))
+  );
+  const ranked = preRanked.filter((_, idx) => embedChecks[idx]).slice(0, limit);
+
+  const normalized = await Promise.all(
+    ranked.map(async (c, idx) => {
+      const isTopic = /\s-\s*topic$/i.test(c.uploader);
+      const cleaned = cleanDisplayMeta(c.title, c.uploader);
+      // Enrich top 6 results with square HD official cover art
+      const artMeta =
+        idx < 6
+          ? await fetchOfficialArtworkMeta(cleaned.title, cleaned.artist).catch(() => null)
+          : null;
+      return {
+        id: `yt_${c.videoId}`,
+        externalId: c.videoId,
+        youtubeId: c.videoId,
+        title: cleaned.title,
+        artist: cleaned.artist,
+        album: artMeta?.album || (isTopic ? "Official Topic Audio" : "Official Studio Audio"),
+        duration: artMeta?.duration && artMeta.duration >= 45 ? artMeta.duration : c.duration,
+        coverUrl:
+          artMeta?.coverUrl || c.thumbnail || `https://i.ytimg.com/vi/${c.videoId}/hqdefault.jpg`,
+        sourceType: "youtube" as const,
+        downloadable: false,
+        format: isTopic ? "TOPIC AUDIO" : "OFFICIAL AUDIO",
+        searchQuery: rawQuery,
+      };
+    })
+  );
 
   if (excludeIds.size === 0 && normalized.length > 0) {
     searchCache.set(cacheKey, {
@@ -501,116 +476,6 @@ async function searchOfficialYouTubeAudio(
   }
 
   return normalized;
-}
-
-function isAllowedAudioStreamUrl(rawUrl: string): boolean {
-  try {
-    const u = new URL(rawUrl);
-    if (u.protocol !== "https:") return false;
-    const host = u.hostname.toLowerCase();
-    return (
-      host.endsWith(".googlevideo.com") ||
-      host.includes("piped") ||
-      host.includes("invidious") ||
-      host.includes("puffyan") ||
-      host.includes("tux.pizza") ||
-      host.includes("nerdvpn") ||
-      host.includes("kavin.rocks") ||
-      host.includes("tokhmi.xyz") ||
-      host.includes("private.coffee") ||
-      host.includes("moomoo.me")
-    );
-  } catch {
-    return false;
-  }
-}
-
-const resolvedStreamCache = new Map<
-  string,
-  { url: string; mimeType: string; duration: number; expiresAt: number }
->();
-
-async function fetchPipedAudioStream(
-  base: string,
-  videoId: string
-): Promise<{ url: string; mimeType: string; duration: number }> {
-  const resp = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
-    signal: AbortSignal.timeout(2600),
-  });
-  if (!resp.ok) throw new Error("piped stream error");
-  const data = (await resp.json()) as {
-    duration?: number;
-    audioStreams?: Array<{
-      url?: string;
-      mimeType?: string;
-      bitrate?: number;
-    }>;
-  };
-  const streams = (data.audioStreams || [])
-    .filter((s) => s.url && isAllowedAudioStreamUrl(s.url))
-    .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-  const best = streams.find((s) => s.mimeType?.includes("audio/mp4")) || streams[0];
-  if (!best?.url) throw new Error("no audio stream");
-  return {
-    url: best.url,
-    mimeType: best.mimeType?.split(";")[0] || "audio/mp4",
-    duration: Number(data.duration || 0),
-  };
-}
-
-async function fetchInvidiousAudioStream(
-  base: string,
-  videoId: string
-): Promise<{ url: string; mimeType: string; duration: number }> {
-  const resp = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
-    signal: AbortSignal.timeout(2600),
-  });
-  if (!resp.ok) throw new Error("invidious stream error");
-  const data = (await resp.json()) as {
-    lengthSeconds?: number;
-    adaptiveFormats?: Array<{
-      url?: string;
-      type?: string;
-      bitrate?: string | number;
-    }>;
-  };
-  const audioFormats = (data.adaptiveFormats || [])
-    .filter((f) => f.type?.startsWith("audio/") && f.url && isAllowedAudioStreamUrl(f.url))
-    .sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
-  const best = audioFormats.find((f) => f.type?.includes("audio/mp4")) || audioFormats[0];
-  if (!best?.url) throw new Error("no audio format");
-  return {
-    url: best.url,
-    mimeType: best.type?.split(";")[0] || "audio/mp4",
-    duration: Number(data.lengthSeconds || 0),
-  };
-}
-
-async function resolveDirectYouTubeAudioStream(videoId: string): Promise<{
-  url: string;
-  mimeType: string;
-  duration: number;
-} | null> {
-  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
-
-  const cached = resolvedStreamCache.get(videoId);
-  if (cached && Date.now() < cached.expiresAt) {
-    return { url: cached.url, mimeType: cached.mimeType, duration: cached.duration };
-  }
-
-  try {
-    const resolved = await Promise.any([
-      ...PIPED_INSTANCES.map((base) => fetchPipedAudioStream(base, videoId)),
-      ...INVIDIOUS_INSTANCES.map((base) => fetchInvidiousAudioStream(base, videoId)),
-    ]);
-    resolvedStreamCache.set(videoId, {
-      ...resolved,
-      expiresAt: Date.now() + 20 * 60 * 1000,
-    });
-    return resolved;
-  } catch {
-    return null;
-  }
 }
 
 function extractYouTubeIdFromUrl(rawUrl: string): string | null {
@@ -647,7 +512,7 @@ async function startServer() {
     res.json({ ok: true, service: "sonus" });
   });
 
-  // Top Hits Original (24 Curated Official Global & Indonesia Hits) + Live Charts
+  // Curated Official Top Hits + Live Charts Metadata
   app.get("/api/online/charts", async (req, res) => {
     const region = req.query.region === "id" ? "id" : "us";
     try {
@@ -668,7 +533,7 @@ async function startServer() {
     }
   });
 
-  // 100% Official Original Song Search (YouTube Topic / Official Audio)
+  // 100% Official Original Song Search (Direct YouTube Topic / Official Audio)
   app.get("/api/online/search", async (req, res) => {
     const rawQ = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const q = rawQ.slice(0, 120);
@@ -678,7 +543,7 @@ async function startServer() {
     }
 
     try {
-      const tracks = await searchOfficialYouTubeAudio(q, 12);
+      const tracks = await searchOfficialYouTubeAudio(q, 14);
       res.json({
         query: q,
         tracks,
@@ -690,7 +555,7 @@ async function startServer() {
     }
   });
 
-  // Single-hop fast track + stream resolver for zero-delay switching & next-track prefetch
+  // Fast Official YouTube Video ID Resolver for YouTube IFrame Player API
   app.get("/api/online/resolve-track", async (req, res) => {
     const rawQ = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const videoIdParam =
@@ -701,31 +566,28 @@ async function startServer() {
       let topTrack: NormalizedYouTubeTrack | null = null;
 
       if (!youtubeId && rawQ) {
-        const tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 2);
+        const tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 3);
         topTrack = tracks[0] ?? null;
         youtubeId = topTrack?.youtubeId || "";
       }
 
       if (!youtubeId) {
-        res.json({ found: false, hasAudioStream: false });
+        res.json({ found: false });
         return;
       }
 
-      const resolved = await resolveDirectYouTubeAudioStream(youtubeId);
       res.json({
         found: true,
         youtubeId,
         track: topTrack,
-        hasAudioStream: Boolean(resolved),
-        streamUrl: resolved ? `/api/online/yt-stream/${youtubeId}` : undefined,
-        duration: resolved?.duration || topTrack?.duration || 0,
+        duration: topTrack?.duration || 0,
       });
     } catch {
-      res.json({ found: false, hasAudioStream: false });
+      res.json({ found: false });
     }
   });
 
-  // Silent smart auto-fallback resolver when a YouTube videoId has embed restrictions
+  // Smart auto-fallback resolver when a YouTube videoId hits embed restriction or fails
   app.get("/api/online/youtube-fallback", async (req, res) => {
     const title = typeof req.query.title === "string" ? req.query.title.trim().slice(0, 100) : "";
     const artist = typeof req.query.artist === "string" ? req.query.artist.trim().slice(0, 80) : "";
@@ -748,76 +610,6 @@ async function startServer() {
       res.json({ alternatives });
     } catch {
       res.json({ alternatives: [] });
-    }
-  });
-
-  // Check if Piped/Invidious direct audio stream is available for a YouTube videoId
-  app.get("/api/online/yt-audio/:videoId", async (req, res) => {
-    const videoId = req.params.videoId;
-    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-      res.status(400).json({ error: "Invalid video ID" });
-      return;
-    }
-    const resolved = await resolveDirectYouTubeAudioStream(videoId);
-    if (resolved) {
-      res.json({
-        hasAudioStream: true,
-        streamUrl: `/api/online/yt-stream/${videoId}`,
-        mimeType: resolved.mimeType,
-        duration: resolved.duration,
-      });
-    } else {
-      res.json({
-        hasAudioStream: false,
-        fallbackYoutubeId: videoId,
-      });
-    }
-  });
-
-  // Stream full-duration Piped/Invidious audio cleanly with Range support (enables EQ & Visualizer)
-  app.get("/api/online/yt-stream/:videoId", async (req, res) => {
-    const videoId = req.params.videoId;
-    if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-      res.status(400).send("Invalid video ID");
-      return;
-    }
-    const resolved = await resolveDirectYouTubeAudioStream(videoId);
-    if (!resolved) {
-      res.status(404).send("Direct audio stream unavailable");
-      return;
-    }
-
-    try {
-      const headers: Record<string, string> = {};
-      if (typeof req.headers.range === "string") {
-        headers.Range = req.headers.range;
-      }
-      const upstream = await fetch(resolved.url, {
-        headers,
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!upstream.ok && upstream.status !== 206) {
-        res.status(upstream.status).send("Upstream stream error");
-        return;
-      }
-      res.status(upstream.status);
-      res.setHeader(
-        "Content-Type",
-        upstream.headers.get("content-type") || resolved.mimeType
-      );
-      const contentLen = upstream.headers.get("content-length");
-      if (contentLen) res.setHeader("Content-Length", contentLen);
-      const contentRange = upstream.headers.get("content-range");
-      if (contentRange) res.setHeader("Content-Range", contentRange);
-      res.setHeader("Accept-Ranges", "bytes");
-
-      if (upstream.body) {
-        Readable.fromWeb(upstream.body as unknown as import("stream/web").ReadableStream).pipe(res);
-      } else {
-        res.end();
-      }
-    } catch {
-      res.status(502).send("Stream proxy error");
     }
   });
 

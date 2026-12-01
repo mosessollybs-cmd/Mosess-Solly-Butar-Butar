@@ -56,7 +56,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
 
       {isYouTube && (
         <p className="rounded-lg bg-[#242429]/80 px-3 py-2 text-[11px] leading-relaxed text-neutral-300">
-          Mode cadangan video memakai audio terisolasi. File offline &amp; stream audio langsung mengaktifkan Equalizer penuh.
+          Pemutar audio resmi memakai output standar browser. File offline &amp; stream langsung mengaktifkan Equalizer 5-band penuh.
         </p>
       )}
 
