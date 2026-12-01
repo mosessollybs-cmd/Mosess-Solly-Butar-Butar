@@ -40,6 +40,18 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "youtubeId": "9qnfVY213Tw"
   },
   {
+    "title": "NIMBUS",
+    "artist": "GERXMVP",
+    "album": "NIMBUS - Single",
+    "genre": "Electronic / Phonk",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "Nge-Beat / Workout",
+    "duration": 132,
+    "coverUrl": "https://i.ytimg.com/vi/aaN2_tb0y6k/hqdefault.jpg",
+    "youtubeId": "aaN2_tb0y6k"
+  },
+  {
     "title": "Die With A Smile",
     "artist": "Lady Gaga & Bruno Mars",
     "album": "Die With A Smile - Single",
@@ -2428,18 +2440,6 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "youtubeId": "u31thuMehjM"
   },
   {
-    "title": "NIMBUS",
-    "artist": "GERXMVP",
-    "album": "NIMBUS - Single",
-    "genre": "Electronic / Phonk",
-    "country": "us",
-    "regionTag": "Global",
-    "moodCategory": "Nge-Beat / Workout",
-    "duration": 132,
-    "coverUrl": "https://i.ytimg.com/vi/DYK5K_Ar3b8/hqdefault.jpg",
-    "youtubeId": "aaN2_tb0y6k"
-  },
-  {
     "title": "METAMORPHOSIS",
     "artist": "INTERWORLD",
     "album": "METAMORPHOSIS - Single",
@@ -2464,7 +2464,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "youtubeId": "ao4RCon11eY"
   },
   {
-    "title": "Let Me Love You",
+    "title": "Let Me Love You (feat. Justin Bieber)",
     "artist": "DJ Snake & Justin Bieber",
     "album": "Encore",
     "genre": "Electronic / House",
@@ -2473,7 +2473,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "moodCategory": "House Music",
     "duration": 206,
     "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/38/6d/64/386d64d2-c311-4ea5-0841-99658f6f7253/16UMGIM39232.rgb.jpg/1000x1000bb.jpg",
-    "youtubeId": "SMs0GnYze34"
+    "youtubeId": "GJ8odsSFrXg"
   },
   {
     "title": "Taki Taki",

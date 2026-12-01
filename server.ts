@@ -202,8 +202,9 @@ const NON_ORIGINAL_RE =
   /\b(flip|re[-\s]?flex|reflex|remix|remixed|bootleg|rework|mashup|vip\s*mix|club\s*mix|extended\s*mix|dj\s*mix|free\s*download|unofficial|unfinished|type\s*beat|cover|karaoke|instrumental|sped\s*up|slowed|reverb|nightcore|8d\s*audio|\b8d\b|ai\s*cover|ai\s*version|ai\s*generated|suno|udio|parody|tutorial|reaction|synthesia|lirik\s*cover|acoustic\s*cover|guitar\s*cover|piano\s*cover|reupload|ringtone|lyrics\s*&\s*meaning|behind\s*the\s*lyrics|verified\s*\||genius)\b/i;
 
 function isRejectedNonOriginal(title: string, uploader: string, rawUserQuery: string): boolean {
-  const qLower = rawUserQuery.toLowerCase();
-  const combined = `${title} ${uploader}`;
+  const qLower = rawUserQuery.normalize("NFKC").toLowerCase();
+  const combined = `${title} ${uploader}`.normalize("NFKC");
+  const normTitle = title.normalize("NFKC");
   if (
     /\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b/.test(combined) ||
     /free\s*download|ai\s*cover|unofficial|reupload|suno|udio/i.test(combined)
@@ -216,7 +217,7 @@ function isRejectedNonOriginal(title: string, uploader: string, rawUserQuery: st
     const normQ = qLower.replace(/[\s-]+/g, "");
     if (!qLower.includes(matched) && !normQ.includes(normMod)) return true;
   }
-  if (/\bedit\b/i.test(title) && !/\bradio\s*edit\b/i.test(title) && !qLower.includes("edit")) {
+  if (/\bedit\b/i.test(normTitle) && !/\bradio\s*edit\b/i.test(normTitle) && !qLower.includes("edit")) {
     return true;
   }
   return false;
@@ -638,15 +639,44 @@ async function startServer() {
         .filter((id) => /^[a-zA-Z0-9_-]{11}$/.test(id))
     );
 
-    const query = `${title} ${artist}`.trim();
+    const cleanTitle = title
+      .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ")
+      .replace(/\s+(?:feat|ft)\.?\s+[^-–]+$/i, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    const primaryArtist =
+      artist.split(/\s*(?:,|&|feat\.?|ft\.?)\s*/i)[0]?.trim() || artist;
+    const query = `${cleanTitle || title} ${primaryArtist}`.trim();
     if (!query) {
       res.status(400).json({ error: "title or artist is required" });
       return;
     }
 
     try {
-      const alternatives = await searchOfficialYouTubeAudio(query, 8, excludeIds);
-      res.json({ alternatives });
+      const [topicAlts, primaryAlts] = await Promise.all([
+        searchOfficialYouTubeAudio(`${query} Topic`, 8, excludeIds),
+        searchOfficialYouTubeAudio(query, 8, excludeIds),
+      ]);
+      const merged: NormalizedYouTubeTrack[] = [];
+      const seenIds = new Set<string>(excludeIds);
+      for (const item of [...topicAlts, ...primaryAlts]) {
+        if (!item.youtubeId || seenIds.has(item.youtubeId)) continue;
+        seenIds.add(item.youtubeId);
+        merged.push(item);
+      }
+      if (merged.length < 3 && cleanTitle) {
+        const audioAlts = await searchOfficialYouTubeAudio(
+          `${cleanTitle} ${primaryArtist} official audio`,
+          8,
+          seenIds
+        );
+        for (const item of audioAlts) {
+          if (!item.youtubeId || seenIds.has(item.youtubeId)) continue;
+          seenIds.add(item.youtubeId);
+          merged.push(item);
+        }
+      }
+      res.json({ alternatives: merged.slice(0, 12) });
     } catch {
       res.json({ alternatives: [] });
     }

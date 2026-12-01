@@ -203,6 +203,7 @@ export default function App() {
   const quickFolderInputRef = useRef<HTMLInputElement | null>(null);
   const topAvatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -362,25 +363,41 @@ export default function App() {
     return locals;
   }, [activeProfile?.id]);
 
-  // Auto-close desktop Quick Search dropdown whenever the page or main feed scrolls
+  // Auto-close desktop Quick Search dropdown whenever the page scrolls, wheels, or user clicks outside
   useEffect(() => {
     if (!desktopSearchFocused) return;
-    const onScroll = (e: Event) => {
-      if (
+    const isInsideDropdown = (target: EventTarget | null) =>
+      Boolean(
         searchDropdownRef.current &&
+          target instanceof Node &&
+          searchDropdownRef.current.contains(target)
+      );
+    const onScrollOrWheel = (e: Event) => {
+      if (isInsideDropdown(e.target)) return;
+      setDesktopSearchFocused(false);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        searchBoxRef.current &&
         e.target instanceof Node &&
-        searchDropdownRef.current.contains(e.target)
+        searchBoxRef.current.contains(e.target)
       ) {
         return;
       }
       setDesktopSearchFocused(false);
     };
     const mainEl = mainScrollRef.current;
-    mainEl?.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    mainEl?.addEventListener("scroll", onScrollOrWheel, { passive: true });
+    window.addEventListener("scroll", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("wheel", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("touchmove", onScrollOrWheel, { capture: true, passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { capture: true });
     return () => {
-      mainEl?.removeEventListener("scroll", onScroll);
-      window.removeEventListener("scroll", onScroll, { capture: true });
+      mainEl?.removeEventListener("scroll", onScrollOrWheel);
+      window.removeEventListener("scroll", onScrollOrWheel, { capture: true });
+      window.removeEventListener("wheel", onScrollOrWheel, { capture: true });
+      window.removeEventListener("touchmove", onScrollOrWheel, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
     };
   }, [desktopSearchFocused]);
 
@@ -1276,57 +1293,60 @@ export default function App() {
             <Home className="h-5 w-5" />
           </button>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setDesktopSearchFocused(false);
-              navigateTab("search");
-              void handleSubmitSearch(searchQuery);
-            }}
-            className="flex h-10 flex-1 items-center gap-2.5 rounded-full bg-[#18181C]/90 border border-white/[0.08] px-3.5 hover:bg-[#242429] focus-within:ring-2 focus-within:ring-[#FF6B35]/75 transition-colors"
-          >
-            <Search className="h-4.5 w-4.5 text-[#A1A1AA] shrink-0" />
-            <input
-              ref={desktopSearchInputRef}
-              type="text"
-              value={searchQuery}
-              onFocus={() => setDesktopSearchFocused(true)}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setDesktopSearchFocused(true);
+          <div ref={searchBoxRef} className="relative flex-1">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setDesktopSearchFocused(false);
+                navigateTab("search");
+                void handleSubmitSearch(searchQuery);
               }}
-              placeholder="Apa yang ingin kamu putar?"
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#FAFAFA] placeholder:text-[#A1A1AA] focus:outline-none"
-            />
-            {isSearchingOnline && (
-              <Loader2 className="h-4 w-4 animate-spin text-[#FF6B35] shrink-0" />
-            )}
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                aria-label="Hapus kata kunci"
-                className="flex h-6 w-6 items-center justify-center rounded-full text-[#A1A1AA] hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 tabular-nums text-[10px] text-[#A1A1AA]">
-              Ctrl L
-            </span>
-          </form>
-
-          {/* Instant Search & Recent Searches Dropdown (Solid Opaque + High Z-Index) */}
-          {desktopSearchFocused && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setDesktopSearchFocused(false)}
+              className="flex h-10 w-full items-center gap-2.5 rounded-full bg-[#18181C]/90 border border-white/[0.08] px-3.5 hover:bg-[#242429] focus-within:ring-2 focus-within:ring-[#FF6B35]/75 transition-colors"
+            >
+              <Search className="h-4.5 w-4.5 text-[#A1A1AA] shrink-0" />
+              <input
+                ref={desktopSearchInputRef}
+                type="text"
+                value={searchQuery}
+                onFocus={() => setDesktopSearchFocused(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setDesktopSearchFocused(true);
+                }}
+                placeholder="Apa yang ingin kamu putar?"
+                className="min-w-0 flex-1 bg-transparent text-sm text-[#FAFAFA] placeholder:text-[#A1A1AA] focus:outline-none"
               />
-              <div
-                ref={searchDropdownRef}
-                className="aura-scroll absolute left-12 right-0 top-12 z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#141417] p-3 shadow-[0_24px_60px_rgba(0,0,0,0.85)] space-y-2"
-              >
+              {isSearchingOnline && (
+                <Loader2 className="h-4 w-4 animate-spin text-[#FF6B35] shrink-0" />
+              )}
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label="Hapus kata kunci"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#A1A1AA] hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 tabular-nums text-[10px] text-[#A1A1AA]">
+                Ctrl L
+              </span>
+            </form>
+
+            {/* Instant Search & Recent Searches Dropdown (Solid Opaque #141417 + High Z-Index + Anchored to Search Bar) */}
+            {desktopSearchFocused && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setDesktopSearchFocused(false)}
+                  onWheel={() => setDesktopSearchFocused(false)}
+                  onTouchMove={() => setDesktopSearchFocused(false)}
+                />
+                <div
+                  ref={searchDropdownRef}
+                  className="aura-scroll absolute top-full left-0 right-0 mt-2 z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#141417] p-3 shadow-[0_24px_60px_rgba(0,0,0,0.92)] space-y-2"
+                >
                 {searchQuery.trim() ? (
                   <>
                     <div className="flex items-center justify-between px-2">
@@ -1516,9 +1536,10 @@ export default function App() {
                     )}
                   </>
                 )}
-              </div>
-            </>
-          )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Right: Sonus AI DJ + Offline Import + Profile Avatar Account Dropdown */}

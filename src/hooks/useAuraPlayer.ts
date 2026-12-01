@@ -617,6 +617,22 @@ export function useAuraPlayer(
                 setPlaybackError(null);
                 setAudioMode("youtube");
                 setAudioStatusReason(null);
+                const workingVid = currentYtIdRef.current;
+                const activeIdx = queueIndexRef.current;
+                if (
+                  workingVid &&
+                  activeIdx >= 0 &&
+                  queueRef.current[activeIdx] &&
+                  queueRef.current[activeIdx].youtubeId !== workingVid
+                ) {
+                  setQueue((prev) =>
+                    prev.map((item, idx) =>
+                      idx === activeIdx
+                        ? { ...item, youtubeId: workingVid, sourceType: "youtube" }
+                        : item
+                    )
+                  );
+                }
                 try {
                   if (event.target.isMuted?.()) {
                     event.target.unMute();
@@ -632,7 +648,7 @@ export function useAuraPlayer(
                   notifyTimeSubscribers(event.target.getCurrentTime() || 0, dur);
                 }
               } else if (state === YTState.PAUSED) {
-                if (currentTimeRef.current > 0.3) {
+                if (currentTimeRef.current > 0.3 && !ytFallbackInFlightRef.current) {
                   setIsPlaying(false);
                 }
               } else if (state === YTState.BUFFERING) {
@@ -702,15 +718,20 @@ export function useAuraPlayer(
     }
 
     const track = currentTrackRef.current;
-    if (!track || failedYtIdsRef.current.length >= 6 || !navigator.onLine) {
+    if (!track || failedYtIdsRef.current.length >= 10 || !navigator.onLine) {
       reportStreamUnavailable(
         session,
-        "Lagu ini dibatasi untuk diputar di embed; coba pilih rilisan resmi lain."
+        !navigator.onLine
+          ? "Perangkat sedang offline — putar lagu lokal dari Koleksi Kamu."
+          : "Sumber audio gagal merespons — silakan pilih lagu lain."
       );
       return;
     }
 
-    // Consume cached embeddable alternatives first for zero-latency switch
+    setIsLoadingTrack(true);
+    setPlaybackError(null);
+
+    // Consume cached embeddable Topic / Official Audio alternatives first for zero-latency switch
     while (ytFallbackQueueRef.current.length > 0) {
       const nextCachedId = ytFallbackQueueRef.current.shift();
       if (nextCachedId && !failedYtIdsRef.current.includes(nextCachedId)) {
@@ -735,7 +756,7 @@ export function useAuraPlayer(
         } else {
           reportStreamUnavailable(
             session,
-            "Versi audio resmi tidak tersedia untuk diputar saat ini."
+            "Tidak dapat memuat audio resmi untuk lagu ini saat ini."
           );
         }
       })
