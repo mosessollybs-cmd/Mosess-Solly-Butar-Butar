@@ -1230,7 +1230,7 @@ export default function App() {
 
       {/* Lightweight Toast Notification */}
       {offlineNotice && (
-        <div className="pointer-events-none fixed inset-x-0 top-4 lg:top-16 z-50 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 top-4 lg:top-16 z-[60] flex justify-center px-4">
           <div className="rounded-full bg-[#18181C]/92 backdrop-blur-xl border border-white/[0.12] px-4 py-2 text-xs font-semibold text-[#FAFAFA] shadow-2xl">
             {offlineNotice}
           </div>
@@ -1238,7 +1238,7 @@ export default function App() {
       )}
 
       {/* Desktop Top Global Navigation & Instant Search Bar */}
-      <header className="hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-[#09090B]/95 backdrop-blur-xl px-3 border-b border-white/[0.08]">
+      <header className="relative z-40 hidden lg:flex h-14 shrink-0 items-center justify-between gap-4 bg-[#09090B]/95 backdrop-blur-xl px-3 border-b border-white/[0.08]">
         {/* Left: Brand + Back/Forward Arrows */}
         <div className="flex items-center gap-3 shrink-0">
           <button
@@ -1587,10 +1587,12 @@ export default function App() {
           {accountMenuOpen && (
             <>
               <div
-                className="fixed inset-0 z-30"
+                className="fixed inset-0 z-40"
                 onClick={() => setAccountMenuOpen(false)}
+                onWheel={() => setAccountMenuOpen(false)}
+                onTouchMove={() => setAccountMenuOpen(false)}
               />
-              <div className="absolute right-0 top-11 z-40 w-60 rounded-2xl border border-white/[0.1] bg-[#18181C]/95 backdrop-blur-xl p-1.5 shadow-2xl">
+              <div className="absolute right-0 top-full mt-2 z-50 w-60 rounded-2xl border border-white/[0.12] bg-[#141417] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.92)]">
                 <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-3 py-2.5 mb-1">
                   <img
                     src={activeProfile.avatarUrl}
@@ -1670,7 +1672,7 @@ export default function App() {
       </header>
 
       {/* Main 3-Column Desktop Workspace (or centered Mobile Viewport) */}
-      <div className="flex flex-1 min-h-0 lg:gap-2 lg:px-2 lg:pt-2">
+      <div className="relative z-10 flex flex-1 min-h-0 lg:gap-2 lg:px-2 lg:pt-2">
         {/* Desktop Collapsible Left Library Rail */}
         <aside
           className={`hidden lg:flex shrink-0 flex-col justify-between rounded-xl bg-[#18181C]/78 backdrop-blur-xl border border-white/[0.08] p-2.5 transition-all duration-150 ${
