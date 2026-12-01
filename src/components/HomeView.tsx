@@ -23,7 +23,7 @@ import type {
 import { MemoTrackRow } from "./MemoTrackRow";
 import { OfflineIndicator } from "./PWAInstallButton";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
-import { isCleanMusicResult, upgradeArtworkToHD } from "../services/musicApi";
+import { applyCoverQuality, isCleanMusicResult, upgradeArtworkToHD } from "../services/musicApi";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
 import moodBeatPulse from "../assets/images/mood_beat_pulse_1795856991767.jpg";
@@ -93,6 +93,8 @@ interface HomeViewProps {
   currentTrackId?: string;
   isPlaying: boolean;
   downloadingTrackId: string | null;
+  customMixCovers?: Record<string, string>;
+  dataSaverCovers?: boolean;
   onPlayTrack: (track: Track, list?: Track[]) => void;
   onToggleFavorite: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
@@ -130,6 +132,8 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   currentTrackId,
   isPlaying,
   downloadingTrackId,
+  customMixCovers,
+  dataSaverCovers = false,
   onPlayTrack,
   onToggleFavorite,
   onAddToQueue,
@@ -195,12 +199,22 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
   );
 
   // Clicking ANY shortcut opens its Playlist Detail / Library Collection (NEVER auto-plays!)
-  const shortcuts = useMemo(
-    () => [
+  const shortcuts = useMemo(() => {
+    const pickCover = (mixId: string, fallback: string) =>
+      applyCoverQuality(customMixCovers?.[mixId] || fallback, dataSaverCovers) || fallback;
+
+    const houseCover = pickCover("home_mix_house_music", houseMusicTracks[0]?.coverUrl || moodBeatPulse);
+    const angelCover = pickCover("home_mix_angel_gerxmvp", angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE);
+    const baratCover = pickCover("home_mix_pop_barat", popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE);
+    const indoCover = pickCover("home_mix_indo_santai", indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE);
+    const beatCover = pickCover("home_mix_nge_beat", ngeBeatTracks[0]?.coverUrl || moodBeatPulse);
+    const malamCover = pickCover("home_mix_lagu_malam", malamTracks[0]?.coverUrl || moodCalmNight);
+
+    return [
       {
         id: "liked",
         title: "Lagu yang Disukai",
-        cover: savedTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        cover: applyCoverQuality(savedTracks[0]?.coverUrl, dataSaverCovers) || DEFAULT_COVER_IMAGE,
         icon: Heart,
         onClick: () => {
           onOpenLibraryCollection("favorites");
@@ -209,7 +223,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "offline",
         title: "Musik Offline",
-        cover: localTracks[0]?.coverUrl || moodFocusStudio,
+        cover: applyCoverQuality(localTracks[0]?.coverUrl, dataSaverCovers) || moodFocusStudio,
         icon: Library,
         onClick: () => {
           onOpenLibraryCollection("offline");
@@ -218,14 +232,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "house",
         title: "House Music",
-        cover: houseMusicTracks[0]?.coverUrl || moodBeatPulse,
+        cover: houseCover,
         icon: Disc3,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_house_music",
             title: "House Music Essentials",
             description: "Deep House, Tropical House, dan Tech House pilihan resmi studio.",
-            coverUrl: houseMusicTracks[0]?.coverUrl || moodBeatPulse,
+            coverUrl: houseCover,
             creator: "Sonus Club",
             badgeLabel: "House Music",
             colorHex: "#0D7377",
@@ -236,14 +250,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "angel",
         title: "ANGEL GERXMVP Mix",
-        cover: angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        cover: angelCover,
         icon: Sparkles,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_angel_gerxmvp",
             title: "This Is GERXMVP",
             description: "Katalog lengkap ANGEL, Sigilkrush, VORTEXX, dan kolaborasi resmi GERXMVP.",
-            coverUrl: angelTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            coverUrl: angelCover,
             creator: "Sonus Kurasi",
             badgeLabel: "Playlist Artis",
             colorHex: "#4E1B2B",
@@ -254,14 +268,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "barat",
         title: "Top Hits Barat",
-        cover: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        cover: baratCover,
         icon: Globe,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_pop_barat",
             title: "Top Hits Barat",
             description: "Rilisan Pop & Global populer resmi sesuai tangga lagu Spotify.",
-            coverUrl: popBaratTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            coverUrl: baratCover,
             creator: "Sonus Global",
             badgeLabel: "Playlist Kurasi",
             colorHex: "#7A1F4B",
@@ -272,14 +286,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "indo",
         title: "Indo Santai",
-        cover: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        cover: indoCover,
         icon: Disc3,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_indo_santai",
             title: "Indo Santai",
             description: "Hits Indonesia dan indie pilihan dari Pamungkas, Tulus, Hindia, hingga Bernadya.",
-            coverUrl: indoSantaiTracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+            coverUrl: indoCover,
             creator: "Sonus Indonesia",
             badgeLabel: "Playlist Kurasi",
             colorHex: "#006450",
@@ -290,14 +304,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "beat",
         title: "Nge-Beat Lari",
-        cover: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
+        cover: beatCover,
         icon: Sparkles,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_nge_beat",
             title: "Nge-Beat & Phonk Workout",
             description: "Trek berenergi tinggi untuk olahraga, lari, dan night drive.",
-            coverUrl: ngeBeatTracks[0]?.coverUrl || moodBeatPulse,
+            coverUrl: beatCover,
             creator: "Sonus Workout",
             badgeLabel: "Mix Energi",
             colorHex: "#1E3A2F",
@@ -308,14 +322,14 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
       {
         id: "malam",
         title: "Lagu Malam",
-        cover: malamTracks[0]?.coverUrl || moodCalmNight,
+        cover: malamCover,
         icon: Disc3,
         onClick: () => {
           onOpenMixPlaylist({
             id: "home_mix_lagu_malam",
             title: "Lagu Malam & R&B Chill",
             description: "R&B lembut dan nuansa malam tenang dari SZA, NIKI, Frank Ocean, hingga keshi.",
-            coverUrl: malamTracks[0]?.coverUrl || moodCalmNight,
+            coverUrl: malamCover,
             creator: "Sonus Malam",
             badgeLabel: "Chill Mix",
             colorHex: "#1E3264",
@@ -323,20 +337,21 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
           });
         },
       },
-    ],
-    [
-      savedTracks,
-      localTracks,
-      houseMusicTracks,
-      angelTracks,
-      popBaratTracks,
-      indoSantaiTracks,
-      ngeBeatTracks,
-      malamTracks,
-      onOpenLibraryCollection,
-      onOpenMixPlaylist,
-    ]
-  );
+    ];
+  }, [
+    savedTracks,
+    localTracks,
+    houseMusicTracks,
+    angelTracks,
+    popBaratTracks,
+    indoSantaiTracks,
+    ngeBeatTracks,
+    malamTracks,
+    customMixCovers,
+    dataSaverCovers,
+    onOpenLibraryCollection,
+    onOpenMixPlaylist,
+  ]);
 
   const visibleReleaseList = useMemo(() => {
     if (filter === "Lagu Offline") return localTracks;

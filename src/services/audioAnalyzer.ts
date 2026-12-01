@@ -138,7 +138,7 @@ export function runOfflineMoodDJ(query: string, localTracks: Track[]): OfflineMo
     targetBpmMin = 60;
     targetBpmMax = 98;
     targetEnergy = "low";
-    eqSuggestion = "Night Calm";
+    eqSuggestion = "R&B / Hip-Hop";
     reply =
       "Siap bre, ini racikan lagu bertempo pelan dan energi adem dari koleksi lokalmu—cocok buat santai pulang kerja atau teman begadang malam.";
   } else if (/(lari|olahraga|gym|workout|lari|run|nge-?beat|semangat|party|hype|upbeat|energ)/.test(q)) {
@@ -146,9 +146,9 @@ export function runOfflineMoodDJ(query: string, localTracks: Track[]): OfflineMo
     targetBpmMin = 116;
     targetBpmMax = 180;
     targetEnergy = "high";
-    eqSuggestion = "Bass Boost";
+    eqSuggestion = "Deep Bass";
     reply =
-      "Gas! Audio Analyzer lokal memilih track dengan BPM tinggi dan hentakan energi kuat plus saran EQ Bass Boost buat nemenin gerakmu.";
+      "Gas! Audio Analyzer lokal memilih track dengan BPM tinggi dan hentakan energi kuat plus saran EQ Deep Bass buat nemenin gerakmu.";
   } else if (/(fokus|kerja|ngoding|belajar|study|work|deep|reading|baca)/.test(q)) {
     moodLabel = "Fokus Kerja";
     targetBpmMin = 84;

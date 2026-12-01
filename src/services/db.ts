@@ -22,6 +22,16 @@ export const DEFAULT_SETTINGS: AudioSettings = {
   eqPreset: "Flat",
   eqBands: [0, 0, 0, 0, 0],
   bassBoost: false,
+  bassBoostAmount: 0,
+  subBassPunch: 0,
+  trebleClarity: 0,
+  vocalBoost: 0,
+  autoNormalize: false,
+  crossfadeSeconds: 0,
+  gaplessPlayback: true,
+  lyricTextSize: "normal",
+  ambientIntensity: "balanced",
+  dataSaverCovers: false,
   visualizerEnabled: true,
 };
 
@@ -328,8 +338,75 @@ export async function getAudioSettings(profileId?: string): Promise<AudioSetting
       "readonly",
       (store) => store.get(key)
     );
-    return row?.value ? { ...DEFAULT_SETTINGS, ...row.value } : DEFAULT_SETTINGS;
+    if (!row?.value) return DEFAULT_SETTINGS;
+    const rawPreset = row.value.eqPreset as string;
+    const migratedPreset =
+      rawPreset === "Bass Boost"
+        ? "Deep Bass"
+        : rawPreset === "Night Calm"
+        ? "R&B / Hip-Hop"
+        : row.value.eqPreset;
+    const merged: AudioSettings = {
+      ...DEFAULT_SETTINGS,
+      ...row.value,
+      eqPreset: migratedPreset,
+      bassBoostAmount:
+        typeof row.value.bassBoostAmount === "number"
+          ? row.value.bassBoostAmount
+          : row.value.bassBoost
+          ? 65
+          : 0,
+    };
+    return merged;
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+export async function clearSonusLocalCaches(): Promise<void> {
+  try {
+    localStorage.removeItem("sonus_hd_artwork_cache_v2");
+  } catch {
+    // ignore storage error
+  }
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_LYRICS, "readwrite");
+      const store = tx.objectStore(STORE_LYRICS);
+      const req = store.clear();
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // ignore IndexedDB error
+  }
+}
+
+const MIX_COVERS_PREFIX = "sonus_mix_covers_v1_";
+
+export function getCustomMixCovers(profileId?: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(`${MIX_COVERS_PREFIX}${profileId || "default"}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCustomMixCover(
+  mixId: string,
+  coverUrl: string,
+  profileId?: string
+): Record<string, string> {
+  const existing = getCustomMixCovers(profileId);
+  const next = { ...existing, [mixId]: coverUrl };
+  try {
+    localStorage.setItem(`${MIX_COVERS_PREFIX}${profileId || "default"}`, JSON.stringify(next));
+  } catch {
+    // ignore quota errors
+  }
+  return next;
 }

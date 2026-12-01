@@ -135,12 +135,20 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
         .map((id) => localTracks.find((t) => t.id === id))
         .filter((t): t is Track => Boolean(t));
 
+      const rawEq = data.eqSuggestion as string | undefined;
+      const normalizedEq: EQPresetName | undefined =
+        rawEq === "Bass Boost"
+          ? "Deep Bass"
+          : rawEq === "Night Calm"
+          ? "R&B / Hip-Hop"
+          : data.eqSuggestion;
+
       const aiMsg: AIDJMessage = {
         id: `ai_${Date.now()}`,
         role: "assistant",
         mode: "gemini",
         moodLabel: data.moodLabel,
-        eqSuggestion: data.eqSuggestion,
+        eqSuggestion: normalizedEq,
         text: data.reply || "Ini racikan lagu original yang pas buat suasana kamu sekarang.",
         matchedTracks,
         onlineRecommendations: data.onlineRecommendations || [],
@@ -274,7 +282,7 @@ const AIDJViewInner: React.FC<AIDJViewProps> = ({
                     />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-[#FAFAFA]">{t.title}</p>
-                      <p className="truncate font-mono-tabular text-[11px] text-[#A1A1AA]">
+                      <p className="truncate tabular-nums text-[11px] text-[#A1A1AA]">
                         {t.artist} {t.bpm ? `· ${t.bpm} BPM` : ""}
                       </p>
                     </div>

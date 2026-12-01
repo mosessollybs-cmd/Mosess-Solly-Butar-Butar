@@ -82,6 +82,18 @@ export function upgradeArtworkToHD(url?: string): string {
   return out;
 }
 
+export function applyCoverQuality(url?: string, dataSaver = false): string {
+  if (!url) return "";
+  if (!dataSaver) return url;
+  if (/mzstatic\.com/i.test(url)) {
+    return url.replace(/\d{2,4}x\d{2,4}(bb|cc|sr)?/i, "300x300bb");
+  }
+  if (/i\.ytimg\.com\/vi\/([^/]+)\/hqdefault\.jpg/i.test(url)) {
+    return url.replace(/hqdefault\.jpg/i, "mqdefault.jpg");
+  }
+  return url;
+}
+
 const JUNK_SPAM_PATTERN =
   /free\s*download|unofficial(?:\s*song|\s*audio|\s*release)?|unfinished(?:\s*song|\s*demo)?|unreleased\s*(?:snippet|leak|version)|leaked\s*(?:song|audio)|full\s*leak|\bisrc\b|\b[A-Z]{2}[-_]?[A-Z0-9]{3}[-_]?\d{2}[-_]?\d{5}\b|no\s*copyright|royalty\s*free|ai\s*cover|ai\s*generated|made\s*with\s*suno|udio\s*ai|suno\s*ai|rvc\s*ai|\bai\s*voice\b|\bai\s*version\b|\bai\s*remix\b|name\s*that\s*tune|karaoke|ringtone|8d\s*audio|\b8d\b|full\s*album\s*mix|nonstop\s*dj\s*set|1\s*hour\s*loop|mashup|nightcore|amateur\s*cover|(?:guitar|piano|vocal|acoustic|drum|violin|bass|flute)\s*cover|\bcover\b|tribute\s*band|originally\s*performed\s*by|type\s*beat|bootleg|rework|re-?edit|vip\s*mix|club\s*mix|dj\s*mix|reupload|how\s*to\s*play|song\s*reaction|music\s*tutorial|\b(?:mp3|wav|flac)\s*download\b|test\s*track\s*\d*/i;
 
@@ -274,13 +286,13 @@ function inferMoodCategory(genre?: string, hint = ""): OnlineGenreCategory {
   ) {
     return "House Music";
   }
-  if (/hip|rap|trap|travis|rocky|kendrick|kanye|drake|metro|future|21 savage|carti|toliver|uzi|tyler|gambino|cole|eminem|juice|xxxtentacion/.test(g)) {
+  if (/hip|rap|trap|travis|rocky|kendrick|kanye|drake|metro|future|21 savage|carti|toliver|uzi|tyler|gambino|cole|eminem|juice|xxxtentacion|ken carson/.test(g)) {
     return "Hip-Hop";
   }
   if (/r&b|soul|chill|lofi|acoustic|night|frank ocean|sza|daniel caesar|giveon|brent|joji|keshi|laufey|clairo|beabadoobee|mac demarco|cigarettes/.test(g)) {
     return "R&B & Chill";
   }
-  if (/electronic|dance|edm|techno|workout|synth|phonk|gerxmvp|say3am|phnkrr|alan walker|marshmello|skrillex|daft punk/.test(g)) {
+  if (/electronic|dance|edm|techno|workout|synth|phonk|gerxmvp|say3am|interworld|dvrst|alan walker|marshmello|skrillex|daft punk|dj snake|major lazer/.test(g)) {
     return "Nge-Beat / Workout";
   }
   return "Pop Barat";
@@ -663,8 +675,15 @@ export async function resolveFullTrackStream(
     };
   }
 
-  // 3. Query Express server official YouTube Topic / Official Audio resolver
-  const officialQuery = `${track.title} ${track.artist} official audio`.trim();
+  // 3. Query Express server official YouTube Topic / Official Audio resolver with cleaned metadata
+  const strippedTitle = track.title
+    .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ")
+    .replace(/\s+(?:feat|ft)\.?\s+[^-–]+$/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim() || track.title;
+  const primaryArtist = track.artist.split(/\s*(?:,|&|feat\.?|ft\.?)\s*/i)[0]?.trim() || track.artist;
+  const officialQuery = `${strippedTitle} ${primaryArtist}`.trim();
+
   try {
     const params = new URLSearchParams({ q: officialQuery });
     const resp = await fetch(`/api/online/resolve-track?${params.toString()}`, { signal });
@@ -676,8 +695,8 @@ export async function resolveFullTrackStream(
         track?: Track | null;
       };
       if (data.found && data.youtubeId && /^[a-zA-Z0-9_-]{11}$/.test(data.youtubeId)) {
-        const candTitle = data.track?.title || track.title;
-        const candArtist = data.track?.artist || track.artist;
+        const candTitle = data.track?.title || strippedTitle;
+        const candArtist = data.track?.artist || primaryArtist;
         const candDur = data.duration || data.track?.duration || track.duration;
         const fakeCandidate: Track = {
           ...track,
@@ -686,16 +705,11 @@ export async function resolveFullTrackStream(
           duration: candDur,
           album: data.track?.album || "Official Topic Audio",
         };
-        if (scoreAudioResolutionCandidate(fakeCandidate, track) >= 20) {
-          return {
-            ...track,
-            youtubeId: data.youtubeId,
-            duration: track.duration >= 45 ? track.duration : candDur,
-            sourceType: "youtube",
-          };
-        }
-        // Still trust exact official server match when titles match
-        if (titlesTooSimilar(candTitle, track.title)) {
+        if (
+          scoreAudioResolutionCandidate(fakeCandidate, { ...track, title: strippedTitle }) >= 20 ||
+          titlesTooSimilar(candTitle, strippedTitle) ||
+          titlesTooSimilar(candTitle, track.title)
+        ) {
           return {
             ...track,
             youtubeId: data.youtubeId,
@@ -710,7 +724,7 @@ export async function resolveFullTrackStream(
   }
 
   // 4. Fallback to `/api/online/youtube-fallback`
-  const alts = await fetchYouTubeAlternatives(track.title, track.artist, [], signal);
+  const alts = await fetchYouTubeAlternatives(strippedTitle, primaryArtist, [], signal);
   if (alts.length > 0 && alts[0].youtubeId) {
     return {
       ...track,
@@ -733,9 +747,14 @@ export async function fetchYouTubeAlternatives(
   signal?: AbortSignal
 ): Promise<Track[]> {
   try {
+    const cleanTitle = title
+      .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim() || title;
+    const primaryArtist = artist.split(/\s*(?:,|&|feat\.?|ft\.?)\s*/i)[0]?.trim() || artist;
     const params = new URLSearchParams({
-      title: title.slice(0, 100),
-      artist: artist.slice(0, 80),
+      title: cleanTitle.slice(0, 100),
+      artist: primaryArtist.slice(0, 80),
       exclude: excludeIds.filter((id) => /^[a-zA-Z0-9_-]{11}$/.test(id)).join(","),
     });
     const resp = await fetch(`/api/online/youtube-fallback?${params.toString()}`, { signal });
@@ -753,10 +772,10 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
   all: [
     "The Weeknd SZA Billie Eilish",
     "Tulus Hindia Bernadya NIKI",
-    "Travis Scott Kendrick Lamar Drake",
+    "Travis Scott Kendrick Lamar Ken Carson",
+    "GERXMVP NIMBUS ANGEL",
+    "DJ Snake Calvin Harris Fred again",
     "Arctic Monkeys Coldplay Radiohead",
-    "GERXMVP SAY3AM PHNKRR",
-    "Calvin Harris Fred again Avicii",
   ],
   "indo-hits": [
     "Tulus Mahalini Rizky Febian",
@@ -779,23 +798,23 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
     "Billie Eilish Ariana Grande Dua Lipa",
     "Sabrina Carpenter Olivia Rodrigo Taylor Swift",
     "Frank Ocean Daniel Caesar Giveon Brent Faiyaz",
+    "Ken Carson Travis Scott Kendrick Lamar Drake",
     "Joji Keshi Laufey Conan Gray",
-    "Travis Scott Kendrick Lamar A$AP Rocky Drake",
   ],
   "phonk-electronic": [
-    "GERXMVP ANGEL",
-    "SAY3AM PHNKRR",
-    "Skrillex Daft Punk Gorillaz",
+    "GERXMVP NIMBUS ANGEL",
+    "GERXMVP Sigilkrush VORTEXX",
+    "INTERWORLD DVRST SAY3AM",
+    "DJ Snake Skrillex Daft Punk",
     "Alan Walker Marshmello Zedd",
-    "The Chainsmokers Martin Garrix",
     "Linkin Park Twenty One Pilots",
   ],
   "house-music": [
-    "Calvin Harris David Guetta Avicii",
+    "DJ Snake Calvin Harris David Guetta",
     "Fred again Disclosure Kygo",
     "Martin Garrix Zedd Tiesto",
     "MEDUZA FISHER Robin Schulz",
-    "The Chainsmokers Alan Walker",
+    "Avicii Major Lazer Alan Walker",
     "Deep House Official Audio",
   ],
   "chill-night": [
@@ -807,8 +826,8 @@ const GENRE_FEED_QUERIES: Record<DynamicGenreFeedKey, string[]> = {
     "sombr Lana Del Rey Radiohead",
   ],
   "angel-gerxmvp": [
-    "GERXMVP",
-    "ANGEL GERXMVP",
+    "GERXMVP NIMBUS",
+    "GERXMVP ANGEL",
     "Sigilkrush GERXMVP",
     "VORTEXX GERXMVP",
     "Amnesia SAY3AM GERXMVP",
@@ -1015,6 +1034,8 @@ const RADIO_SEEDS_GLOBAL = [
   "Bruno Mars",
   "SZA",
   "Kendrick Lamar",
+  "Ken Carson",
+  "DJ Snake",
   "Dua Lipa",
   "Billie Eilish",
   "Daniel Caesar",
@@ -1031,6 +1052,8 @@ const RADIO_SEEDS_CAMPUR = [
   "Frank Ocean",
   "Mac DeMarco",
   "The Weeknd",
+  "DJ Snake",
+  "Ken Carson",
   "Disclosure",
   "Hindia",
   "Fred again..",

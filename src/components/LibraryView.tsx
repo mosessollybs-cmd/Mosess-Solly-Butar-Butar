@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Camera,
   Disc3,
   FolderPlus,
   Heart,
@@ -18,6 +19,9 @@ import {
 import type { Playlist, Track, UserProfile } from "../types/music";
 import { MemoTrackRow } from "./MemoTrackRow";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
+import { applyCoverQuality } from "../services/musicApi";
+import { PlaylistCoverModal } from "./PlaylistCoverModal";
+import { AZTrackScrubber, getTrackIndexLetter } from "./AZTrackScrubber";
 
 type LibraryFilter = "Semua" | "Playlist" | "Album" | "Artis" | "File Offline";
 
@@ -41,6 +45,7 @@ interface LibraryViewProps {
   isPlaying: boolean;
   initialCollection?: ActiveCollection;
   downloadingTrackId: string | null;
+  dataSaverCovers?: boolean;
   importProgress: { current: number; total: number; fileName: string } | null;
   onImportFiles: (files: FileList | File[]) => void;
   onPlayTrack: (track: Track, list?: Track[]) => void;
@@ -55,6 +60,7 @@ interface LibraryViewProps {
     colorHex?: string;
   }) => void;
   onDeletePlaylist: (id: string) => void;
+  onUpdatePlaylistCover: (playlistId: string, coverUrl: string) => void;
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
   onRemoveTrackFromPlaylist: (playlistId: string, trackId: string) => void;
 }
@@ -71,6 +77,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   isPlaying,
   initialCollection = null,
   downloadingTrackId,
+  dataSaverCovers = false,
   importProgress,
   onImportFiles,
   onPlayTrack,
@@ -81,6 +88,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   onDeleteLocalTrack,
   onCreatePlaylist,
   onDeletePlaylist,
+  onUpdatePlaylistCover,
   onAddTrackToPlaylist,
   onRemoveTrackFromPlaylist,
 }) => {
@@ -89,6 +97,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
   const [searchText, setSearchText] = useState("");
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCoverModal, setShowCoverModal] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [newPlaylistDesc, setNewPlaylistDesc] = useState("");
   const [newPlaylistColor, setNewPlaylistColor] = useState("#1E3A2F");
@@ -100,6 +109,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const collectionRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const handleFolderPick = async () => {
     const win = window as unknown as {
@@ -170,7 +180,7 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
     let tracks: Track[] = [];
     let isPlaylistId: string | undefined;
     let isOfflineCollection = false;
-    let headerGradient = "from-[#242429] via-[#18181C] to-[#09090B]";
+    let headerAccent = "#27272E";
     let coverArt: string | null = null;
     let badgeLabel = "Playlist";
 
@@ -178,14 +188,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
       title = "Lagu yang Disukai";
       subtitle = `${profile.username} · ${savedTracks.length} lagu`;
       tracks = savedTracks;
-      headerGradient = "from-[#4A2018] via-[#18181C] to-[#09090B]";
+      headerAccent = "#7F1D1D";
     } else if (activeCollection.kind === "offline") {
       title = "File Musik Offline";
       subtitle = `${profile.username} · ${localTracks.length} lagu tersimpan di perangkat`;
       tracks = localTracks;
       isOfflineCollection = true;
       badgeLabel = "Penyimpanan Lokal";
-      headerGradient = "from-[#351B18] via-[#18181C] to-[#09090B]";
+      headerAccent = "#7C2D12";
     } else if (activeCollection.kind === "playlist") {
       const pl = playlists.find((p) => p.id === activeCollection.id);
       title = pl?.name || "Playlist";
@@ -203,66 +213,126 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         ? `${pl.description} · ${tracks.length} lagu`
         : `${profile.username} · ${tracks.length} lagu`;
       isPlaylistId = pl?.id;
-      coverArt = pl?.coverUrl || tracks[0]?.coverUrl || null;
+      headerAccent = pl?.colorHex || "#4E1B2B";
+      coverArt = applyCoverQuality(pl?.coverUrl || tracks[0]?.coverUrl, dataSaverCovers) || null;
     } else if (activeCollection.kind === "album") {
       const group = albumGroups.find((a) => a.name === activeCollection.name);
       title = activeCollection.name;
       tracks = group?.tracks || [];
       subtitle = `${group?.artist || ""} · ${tracks.length} lagu`;
       badgeLabel = "Album";
-      coverArt = group?.cover || null;
+      coverArt = applyCoverQuality(group?.cover, dataSaverCovers) || null;
     } else if (activeCollection.kind === "artist") {
       const group = artistGroups.find((a) => a.name === activeCollection.name);
       title = activeCollection.name;
       tracks = group?.tracks || [];
       subtitle = `${tracks.length} lagu tersimpan`;
       badgeLabel = "Artis";
-      coverArt = group?.cover || null;
+      coverArt = applyCoverQuality(group?.cover, dataSaverCovers) || null;
     }
 
     const totalSec = tracks.reduce((acc, t) => acc + (t.duration || 0), 0);
     const totalMin = Math.round(totalSec / 60);
 
-    return (
-      <div className="space-y-4 pb-6">
-        <div className={`rounded-2xl border border-white/[0.08] bg-gradient-to-b ${headerGradient} p-4 sm:p-6 space-y-5`}>
-          <button
-            type="button"
-            onClick={() => setActiveCollection(null)}
-            className="inline-flex items-center gap-2 text-xs font-bold text-neutral-200 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Kembali ke Koleksi</span>
-          </button>
+    const availableLetters = new Set<string>();
+    const firstIndexByLetter = new Map<string, number>();
+    tracks.forEach((t, idx) => {
+      const letter = getTrackIndexLetter(t.title);
+      availableLetters.add(letter);
+      if (!firstIndexByLetter.has(letter)) firstIndexByLetter.set(letter, idx);
+    });
 
-          <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6">
+    const handleJumpToLetter = (letter: string) => {
+      const idx = firstIndexByLetter.get(letter);
+      if (idx === undefined) return;
+      collectionRowRefs.current.get(idx)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    };
+
+    return (
+      <div className="sonus-fade-in space-y-5 pb-10">
+        <div
+          style={{
+            background: `radial-gradient(circle at 50% 0%, ${headerAccent}CC 0%, #18181C 62%, #09090B 100%)`,
+          }}
+          className="rounded-3xl border border-white/[0.08] px-4 py-5 sm:px-8 sm:py-7"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveCollection(null)}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#09090B]/50 backdrop-blur-md px-3.5 py-1.5 text-xs font-bold text-neutral-100 hover:bg-[#09090B]/75 transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Kembali ke Koleksi</span>
+            </button>
+
+            {isPlaylistId && (
+              <button
+                type="button"
+                onClick={() => setShowCoverModal(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#09090B]/50 backdrop-blur-md border border-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#09090B]/75 transition-colors"
+              >
+                <Camera className="h-3.5 w-3.5 text-[#FF6B35]" />
+                <span>Ganti Cover</span>
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-col items-center text-center">
             {activeCollection.kind === "favorites" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shadow-2xl shadow-[#FF6B35]/20 shrink-0">
-                <Heart className="h-14 w-14 fill-white text-white" />
+              <div className="flex aspect-square w-48 sm:w-60 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shadow-[0_24px_60px_rgba(244,63,94,0.35)]">
+                <Heart className="h-16 w-16 fill-white text-white" />
               </div>
             ) : activeCollection.kind === "offline" ? (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#FF6B35]/20 border border-[#FF6B35]/40 shadow-2xl shrink-0">
-                <Library className="h-14 w-14 text-[#FF6B35]" />
+              <div className="flex aspect-square w-48 sm:w-60 items-center justify-center rounded-2xl bg-[#FF6B35]/20 border border-[#FF6B35]/40 shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+                <Library className="h-16 w-16 text-[#FF6B35]" />
               </div>
             ) : coverArt ? (
-              <img
-                src={coverArt}
-                alt={title}
-                referrerPolicy="no-referrer"
-                className="h-32 w-32 sm:h-40 sm:w-40 rounded-xl object-cover shadow-2xl shrink-0 bg-[#242429]"
-              />
+              <div className="group relative aspect-square w-48 sm:w-60 overflow-hidden rounded-2xl bg-[#242429] shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/10">
+                <img
+                  src={coverArt}
+                  alt={title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+                {isPlaylistId && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCoverModal(true)}
+                    aria-label="Ubah gambar sampul playlist"
+                    className="absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-md opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity hover:bg-[#FF6B35]"
+                  >
+                    <Camera className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             ) : (
-              <div className="flex h-32 w-32 sm:h-40 sm:w-40 items-center justify-center rounded-xl bg-[#242429] shadow-2xl shrink-0">
-                <ListMusic className="h-14 w-14 text-neutral-400" />
+              <div className="group relative flex aspect-square w-48 sm:w-60 items-center justify-center rounded-2xl bg-[#242429] shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-white/10">
+                <ListMusic className="h-16 w-16 text-neutral-400" />
+                {isPlaylistId && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCoverModal(true)}
+                    aria-label="Ubah gambar sampul playlist"
+                    className="absolute bottom-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-md hover:bg-[#FF6B35]"
+                  >
+                    <Camera className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             )}
 
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-xs font-bold text-neutral-200">{badgeLabel}</p>
-              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#FAFAFA] break-words">
+            <div className="mt-5 max-w-xl space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#FF6B35]">
+                {badgeLabel}
+              </p>
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#FAFAFA] break-words">
                 {title}
               </h2>
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-neutral-300">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-xs text-neutral-300 tabular-nums">
                 <img
                   src={profile.avatarUrl}
                   alt={profile.username}
@@ -272,57 +342,70 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 {totalMin > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular text-[#A1A1AA]">{totalMin} mnt</span>
+                    <span className="text-[#A1A1AA]">{totalMin} mnt</span>
                   </>
                 )}
               </div>
             </div>
-          </div>
 
-          {/* Primary Play + Shuffle + Offline Upload Controls */}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            {tracks.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onPlayTrack(tracks[0], tracks)}
-                  aria-label="Putar semua"
-                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-5 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-[#FF6B35]/20 hover:scale-105 hover:opacity-95 active:scale-95 transition-transform"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Putar Semua</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onShufflePlay(tracks)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#242429]"
-                >
-                  <Shuffle className="h-4 w-4 text-[#FF6B35]" />
-                  <span>Acak</span>
-                </button>
-              </>
-            )}
+            {/* Apple Music Centered Action Row */}
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              {tracks.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onShufflePlay(tracks)}
+                    aria-label="Putar Acak"
+                    title="Putar Acak"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] border border-white/[0.12] text-white hover:bg-white/[0.18] active:scale-95 transition"
+                  >
+                    <Shuffle className="h-4.5 w-4.5 text-[#FF6B35]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(tracks[0], tracks)}
+                    aria-label="Putar semua"
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B35] to-[#F43F5E] px-7 text-sm font-extrabold text-white shadow-xl shadow-[#FF6B35]/25 hover:scale-105 hover:opacity-95 active:scale-95 transition-transform"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    <span>Putar Semua</span>
+                  </button>
+                </>
+              )}
 
-            {isOfflineCollection && (
-              <>
+              {isPlaylistId && (
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-[#242429]"
+                  onClick={() => setShowCoverModal(true)}
+                  aria-label="Ganti cover playlist"
+                  title="Ganti Cover Playlist"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.1] border border-white/[0.12] text-white hover:bg-white/[0.18] active:scale-95 transition"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#FF6B35]" />
-                  <span>+ Tambah File</span>
+                  <Camera className="h-4.5 w-4.5 text-neutral-200" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleFolderPick()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.08] px-4 py-2 text-xs font-semibold text-white hover:bg-[#242429]"
-                >
-                  <FolderPlus className="h-3.5 w-3.5 text-[#FF6B35]" />
-                  <span>Impor Folder</span>
-                </button>
-              </>
-            )}
+              )}
+
+              {isOfflineCollection && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.1] px-4 text-xs font-bold text-white hover:bg-[#242429]"
+                  >
+                    <Upload className="h-3.5 w-3.5 text-[#FF6B35]" />
+                    <span>+ Tambah File</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleFolderPick()}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#18181C]/80 border border-white/[0.1] px-4 text-xs font-semibold text-white hover:bg-[#242429]"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 text-[#FF6B35]" />
+                    <span>Impor Folder</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
@@ -350,48 +433,75 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
         />
 
         {tracks.length === 0 ? (
-          <div className="rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-8 text-center">
+          <div className="rounded-2xl bg-[#18181C]/78 border border-white/[0.08] p-8 text-center">
             <p className="text-sm font-semibold text-neutral-200">Koleksi ini masih kosong</p>
             <p className="mt-1 text-xs text-[#A1A1AA]">
               Tambahkan lagu dari menu opsi (•••) pada lagu mana pun.
             </p>
           </div>
         ) : (
-          <div className="space-y-0.5">
-            {/* Desktop Table Column Header */}
-            <div className="hidden sm:flex items-center gap-3 border-b border-white/[0.08] px-2.5 pb-2 text-[11px] font-semibold text-[#A1A1AA]">
-              <span className="w-5 text-center font-mono-tabular">#</span>
-              <span className="flex-1">Judul</span>
-              <span className="hidden md:block w-36 lg:w-44">Album</span>
-              <span className="hidden xl:block w-24">Sumber</span>
-              <span className="w-12 text-right">Durasi</span>
-              <span className="w-20" aria-hidden="true" />
+          <div className="flex items-start gap-1.5">
+            <div className="min-w-0 flex-1 divide-y divide-white/[0.05]">
+              {/* Desktop Table Column Header */}
+              <div className="hidden sm:flex items-center gap-3 border-b border-white/[0.08] px-2.5 pb-2 text-[11px] font-semibold text-[#A1A1AA]">
+                <span className="w-5 text-center tabular-nums">#</span>
+                <span className="flex-1">Judul</span>
+                <span className="hidden md:block w-36 lg:w-44">Album</span>
+                <span className="hidden xl:block w-24">Sumber</span>
+                <span className="w-12 text-right tabular-nums">Durasi</span>
+                <span className="w-20" aria-hidden="true" />
+              </div>
+
+              {tracks.map((track, idx) => (
+                <div
+                  key={`col_${track.id}`}
+                  ref={(el) => {
+                    if (el) collectionRowRefs.current.set(idx, el);
+                    else collectionRowRefs.current.delete(idx);
+                  }}
+                >
+                  <MemoTrackRow
+                    track={track}
+                    rank={idx + 1}
+                    showAlbumColumn
+                    isActive={track.id === currentTrackId}
+                    isPlaying={isPlaying}
+                    isFavorite={favoriteTrackIds.has(track.id)}
+                    isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
+                    isDownloading={downloadingTrackId === track.id}
+                    canDeleteLocal={track.sourceType === "local"}
+                    playlistId={isPlaylistId}
+                    playlists={playlists}
+                    onPlay={(t) => onPlayTrack(t, tracks)}
+                    onToggleFavorite={onToggleFavorite}
+                    onAddToQueue={onAddToQueue}
+                    onSaveOffline={onSaveOffline}
+                    onDeleteLocal={onDeleteLocalTrack}
+                    onAddTrackToPlaylist={onAddTrackToPlaylist}
+                    onRemoveTrackFromPlaylist={onRemoveTrackFromPlaylist}
+                  />
+                </div>
+              ))}
             </div>
 
-            {tracks.map((track, idx) => (
-              <MemoTrackRow
-                key={`col_${track.id}`}
-                track={track}
-                rank={idx + 1}
-                showAlbumColumn
-                isActive={track.id === currentTrackId}
-                isPlaying={isPlaying}
-                isFavorite={favoriteTrackIds.has(track.id)}
-                isOfflineSaved={offlineTrackIds.has(`local_dl_${track.id}`)}
-                isDownloading={downloadingTrackId === track.id}
-                canDeleteLocal={track.sourceType === "local"}
-                playlistId={isPlaylistId}
-                playlists={playlists}
-                onPlay={(t) => onPlayTrack(t, tracks)}
-                onToggleFavorite={onToggleFavorite}
-                onAddToQueue={onAddToQueue}
-                onSaveOffline={onSaveOffline}
-                onDeleteLocal={onDeleteLocalTrack}
-                onAddTrackToPlaylist={onAddTrackToPlaylist}
-                onRemoveTrackFromPlaylist={onRemoveTrackFromPlaylist}
+            {tracks.length >= 6 && (
+              <AZTrackScrubber
+                availableLetters={availableLetters}
+                onJumpToLetter={handleJumpToLetter}
               />
-            ))}
+            )}
           </div>
+        )}
+
+        {isPlaylistId && (
+          <PlaylistCoverModal
+            isOpen={showCoverModal}
+            playlistTitle={title}
+            currentCoverUrl={coverArt || undefined}
+            tracks={tracks}
+            onSelectCover={(url) => onUpdatePlaylistCover(isPlaylistId, url)}
+            onClose={() => setShowCoverModal(false)}
+          />
         )}
       </div>
     );
@@ -623,16 +733,16 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
           })}
         </div>
 
-      {/* Vertical Collection List (56x56px Cover + Title + Type · Creator) */}
-      <div className="space-y-1.5">
+      {/* Vertical Collection List (Rounded-xl Cover + Title + Type · Creator) */}
+      <div className="divide-y divide-white/[0.05]">
         {(filter === "Semua" || filter === "Playlist") &&
           (!q || "lagu yang disukai".includes(q)) && (
               <button
                 type="button"
                 onClick={() => setActiveCollection({ kind: "favorites" })}
-                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#18181C]/80"
+                className="flex w-full items-center gap-3.5 rounded-xl p-2.5 text-left transition-colors hover:bg-[#18181C]/80"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shrink-0 shadow-md shadow-[#FF6B35]/20">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF6B35] to-[#F43F5E] shrink-0 shadow-lg shadow-[#FF6B35]/20">
                   <Heart className="h-6 w-6 fill-white text-white" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -649,9 +759,9 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveCollection({ kind: "offline" })}
-                className="flex w-full items-center gap-3.5 rounded-xl p-2 text-left transition-colors hover:bg-[#18181C]/80"
+                className="flex w-full items-center gap-3.5 rounded-xl p-2.5 text-left transition-colors hover:bg-[#18181C]/80"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-[#FF6B35]/20 border border-[#FF6B35]/30 shrink-0">
+                <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#FF6B35]/20 border border-[#FF6B35]/30 shrink-0 shadow-lg">
                   <Library className="h-6 w-6 text-[#FF6B35]" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -670,11 +780,11 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
               const firstTrack =
                 allKnownTracks.find((t) => pl.trackIds.includes(t.id)) ||
                 pl.cachedTracks?.[0];
-              const thumb = pl.coverUrl || firstTrack?.coverUrl;
+              const thumb = applyCoverQuality(pl.coverUrl || firstTrack?.coverUrl, dataSaverCovers);
               return (
                 <div
                   key={pl.id}
-                  className="flex items-center gap-3.5 rounded-lg p-2 transition-colors hover:bg-[#1F1F1F]"
+                  className="flex items-center gap-3.5 rounded-xl p-2.5 transition-colors hover:bg-[#18181C]/80"
                 >
                   <button
                     type="button"
@@ -687,12 +797,12 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                         alt={pl.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className="h-14 w-14 rounded-md object-cover shrink-0 bg-[#282828]"
+                        className="h-14 w-14 rounded-xl object-cover shrink-0 bg-[#282828] shadow-lg"
                       />
                     ) : (
                       <div
                         style={pl.colorHex ? { backgroundColor: pl.colorHex } : undefined}
-                        className="flex h-14 w-14 items-center justify-center rounded-md bg-[#282828] shrink-0"
+                        className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#282828] shrink-0 shadow-lg"
                       >
                         <ListMusic className="h-6 w-6 text-white/80" />
                       </div>
@@ -729,14 +839,14 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
                 key={`alb_${album.name}`}
                 type="button"
                 onClick={() => setActiveCollection({ kind: "album", name: album.name })}
-                className="flex w-full items-center gap-3.5 rounded-lg p-2 text-left transition-colors hover:bg-[#1F1F1F]"
+                className="flex w-full items-center gap-3.5 rounded-xl p-2.5 text-left transition-colors hover:bg-[#18181C]/80"
               >
                 <img
-                  src={album.cover}
+                  src={applyCoverQuality(album.cover, dataSaverCovers) || album.cover}
                   alt={album.name}
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="h-14 w-14 rounded-md object-cover shrink-0 bg-[#282828]"
+                  className="h-14 w-14 rounded-xl object-cover shrink-0 bg-[#282828] shadow-lg"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-white">{album.name}</p>

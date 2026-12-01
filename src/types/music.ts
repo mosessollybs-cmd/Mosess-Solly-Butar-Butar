@@ -81,7 +81,14 @@ export interface SavedOnlineRecord extends Track {
   profileId?: string;
 }
 
-export type EQPresetName = "Flat" | "Bass Boost" | "Vocal Clear" | "Night Calm" | "Custom";
+export type EQPresetName =
+  | "Flat"
+  | "Deep Bass"
+  | "Bass & Treble"
+  | "R&B / Hip-Hop"
+  | "Electronic / House"
+  | "Vocal Clear"
+  | "Custom";
 
 export type EQBands = [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-12 to +12 dB)
 
@@ -94,6 +101,16 @@ export interface AudioSettings {
   eqPreset: EQPresetName;
   eqBands: EQBands;
   bassBoost: boolean;
+  bassBoostAmount: number; // 0..100
+  subBassPunch: number; // 0..100
+  trebleClarity: number; // 0..100
+  vocalBoost: number; // 0..100
+  autoNormalize: boolean;
+  crossfadeSeconds: number; // 0..12
+  gaplessPlayback: boolean;
+  lyricTextSize: "normal" | "large";
+  ambientIntensity: "subtle" | "balanced" | "vibrant";
+  dataSaverCovers: boolean;
   visualizerEnabled: boolean;
 }
 

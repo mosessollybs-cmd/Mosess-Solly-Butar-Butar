@@ -50,6 +50,7 @@ interface FullScreenPlayerModalProps {
   track: Track | null;
   queue: Track[];
   queueIndex: number;
+  playHistory: Track[];
   playlists: Playlist[];
   ambientColor: string;
   ambientPalette: AmbientPalette;
@@ -85,9 +86,13 @@ interface FullScreenPlayerModalProps {
   onSelectPreset: (preset: Exclude<EQPresetName, "Custom">) => void;
   onChangeBand: (index: number, value: number) => void;
   onToggleBassBoost: () => void;
+  onUpdateSettings: (patch: Partial<AudioSettings>) => void;
+  onResetDSP: () => void;
   onSelectQueueTrack: (track: Track) => void;
   onRemoveQueueIndex: (idx: number) => void;
+  onReorderQueue: (fromIdx: number, toIdx: number) => void;
   onClearQueue: () => void;
+  onClearHistory: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -98,6 +103,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   track,
   queue,
   queueIndex,
+  playHistory,
   playlists,
   ambientColor,
   ambientPalette,
@@ -131,9 +137,13 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
   onSelectPreset,
   onChangeBand,
   onToggleBassBoost,
+  onUpdateSettings,
+  onResetDSP,
   onSelectQueueTrack,
   onRemoveQueueIndex,
+  onReorderQueue,
   onClearQueue,
+  onClearHistory,
   onNotify,
 }) => {
   // Mobile view state: "cover" (full-bleed Apple Music cover), "lyrics", "queue", or "eq"
@@ -254,7 +264,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-xs font-medium text-neutral-100 hover:bg-white/10"
                 >
                   <span>{mins} menit</span>
-                  <span className="font-mono-tabular text-neutral-400">{mins}:00</span>
+                  <span className="tabular-nums text-neutral-400">{mins}:00</span>
                 </button>
               ))}
               <button
@@ -478,7 +488,11 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
         />
         <AmbientLyricsBackdrop
           palette={ambientPalette}
-          intensity={mobileMode === "lyrics" || desktopPanel === "lyrics" ? "full" : "subtle"}
+          intensity={
+            mobileMode === "lyrics" || desktopPanel === "lyrics"
+              ? settings.ambientIntensity
+              : "subtle"
+          }
         />
       </div>
 
@@ -595,7 +609,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onChange={(e) => onSeek(Number(e.target.value))}
                   className="aura-range w-full disabled:opacity-40"
                 />
-                <div className="font-mono-tabular flex items-center justify-between text-xs text-white/70">
+                <div className="tabular-nums flex items-center justify-between text-xs text-white/70">
                   <span>{formatTime(currentTime)}</span>
                   <span>-{formatTime(remainingSec)}</span>
                 </div>
@@ -794,25 +808,30 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
             {/* Full-Height Animated Lyrics / Queue / EQ Stage */}
             <div className="flex-1 min-h-0 py-2 flex flex-col">
               {mobileMode === "eq" ? (
-                <div className="aura-scroll flex-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#18181C]/65 p-4 backdrop-blur-xl">
+                <div className="aura-scroll flex-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-black/30 p-4 backdrop-blur-xl">
                   <EqualizerPanel
-                    eqPreset={settings.eqPreset}
-                    eqBands={settings.eqBands}
-                    bassBoost={settings.bassBoost}
+                    settings={settings}
                     onSelectPreset={onSelectPreset}
                     onChangeBand={onChangeBand}
                     onToggleBassBoost={onToggleBassBoost}
+                    onUpdateSettings={onUpdateSettings}
+                    onResetDSP={onResetDSP}
                     isYouTube={isUsingIframe}
                   />
                 </div>
               ) : mobileMode === "queue" ? (
-                <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-white/[0.08] bg-[#18181C]/65 p-4 backdrop-blur-xl">
+                <div className="flex-1 min-h-0 flex flex-col px-1">
                   <QueuePanel
                     queue={queue}
                     queueIndex={queueIndex}
+                    historyTracks={playHistory}
+                    campurMode={campurMode}
+                    onToggleCampurMode={onToggleCampurMode}
                     onSelectIndex={onSelectQueueTrack}
                     onRemoveIndex={onRemoveQueueIndex}
+                    onReorderQueue={onReorderQueue}
                     onClearQueue={onClearQueue}
+                    onClearHistory={onClearHistory}
                   />
                 </div>
               ) : (
@@ -824,6 +843,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                     isPlaying={isPlaying}
                     onSeek={onSeek}
                     immersive
+                    textSize={settings.lyricTextSize}
                   />
                 </div>
               )}
@@ -843,7 +863,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   onChange={(e) => onSeek(Number(e.target.value))}
                   className="aura-range w-full disabled:opacity-40"
                 />
-                <div className="font-mono-tabular flex items-center justify-between text-[11px] text-white/65">
+                <div className="tabular-nums flex items-center justify-between text-[11px] text-white/65">
                   <span>{formatTime(currentTime)}</span>
                   <span>-{formatTime(remainingSec)}</span>
                 </div>
@@ -1044,7 +1064,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 onChange={(e) => onSeek(Number(e.target.value))}
                 className="aura-range w-full disabled:opacity-40"
               />
-              <div className="font-mono-tabular flex items-center justify-between text-xs text-white/70">
+              <div className="tabular-nums flex items-center justify-between text-xs text-white/70">
                 <span>{formatTime(currentTime)}</span>
                 <span>-{formatTime(remainingSec)}</span>
               </div>
@@ -1143,7 +1163,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                 {hasActiveSleep && (
                   <span className="inline-flex items-center gap-1.5">
                     <Moon className="h-3.5 w-3.5" />
-                    <span className="font-mono-tabular">
+                    <span className="tabular-nums">
                       Timer: {sleepRemaining !== null ? formatTime(sleepRemaining) : "Akhir Lagu"}
                     </span>
                   </span>
@@ -1161,25 +1181,30 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
           {/* Right Column: Large Synced Lyrics (or Queue / EQ) */}
           <div className="col-span-7 flex h-[min(74vh,640px)] flex-col min-h-0">
             {desktopPanel === "eq" ? (
-              <div className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-3xl border border-white/[0.08] bg-[#18181C]/65 p-6 backdrop-blur-xl">
+              <div className="aura-scroll flex-1 min-h-0 overflow-y-auto rounded-3xl border border-white/[0.08] bg-black/30 p-6 backdrop-blur-xl">
                 <EqualizerPanel
-                  eqPreset={settings.eqPreset}
-                  eqBands={settings.eqBands}
-                  bassBoost={settings.bassBoost}
+                  settings={settings}
                   onSelectPreset={onSelectPreset}
                   onChangeBand={onChangeBand}
                   onToggleBassBoost={onToggleBassBoost}
+                  onUpdateSettings={onUpdateSettings}
+                  onResetDSP={onResetDSP}
                   isYouTube={isUsingIframe}
                 />
               </div>
             ) : desktopPanel === "queue" ? (
-              <div className="flex-1 min-h-0 flex flex-col rounded-3xl border border-white/[0.08] bg-[#18181C]/65 p-6 backdrop-blur-xl">
+              <div className="flex-1 min-h-0 flex flex-col px-2">
                 <QueuePanel
                   queue={queue}
                   queueIndex={queueIndex}
+                  historyTracks={playHistory}
+                  campurMode={campurMode}
+                  onToggleCampurMode={onToggleCampurMode}
                   onSelectIndex={onSelectQueueTrack}
                   onRemoveIndex={onRemoveQueueIndex}
+                  onReorderQueue={onReorderQueue}
                   onClearQueue={onClearQueue}
+                  onClearHistory={onClearHistory}
                 />
               </div>
             ) : (
@@ -1191,6 +1216,7 @@ export const FullScreenPlayerModal: React.FC<FullScreenPlayerModalProps> = ({
                   isPlaying={isPlaying}
                   onSeek={onSeek}
                   immersive
+                  textSize={settings.lyricTextSize}
                 />
               </div>
             )}

@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   Search,
+  Settings,
   Sliders,
   Sparkles,
   Upload,
@@ -32,13 +33,16 @@ import type {
   UserProfile,
 } from "./types/music";
 import {
+  clearSonusLocalCaches,
   deleteLocalTrack,
   deletePlaylist,
   getAllLocalTracksMetadata,
   getAllPlaylists,
+  getCustomMixCovers,
   getLikedTracksFromLocalStorage,
   getSavedOnlineTracks,
   removeSavedOnlineTrack,
+  saveCustomMixCover,
   saveLikedTracksToLocalStorage,
   saveOnlineTrack,
   savePlaylist,
@@ -154,6 +158,7 @@ export default function App() {
     currentTrack,
     queue,
     queueIndex,
+    playHistory,
     isPlaying,
     isUsingIframe,
     audioMode,
@@ -176,6 +181,8 @@ export default function App() {
     seekTo,
     addToQueue,
     removeFromQueue,
+    reorderQueue,
+    clearPlayHistory,
     setQueueTracks,
     setVolume,
     toggleShuffle,
@@ -184,6 +191,8 @@ export default function App() {
     setEQPreset,
     setEQBand,
     toggleBassBoost,
+    updateSettings,
+    resetDSPSettings,
     setSleepTimer,
     setSleepAtTrackEnd,
   } = player;
@@ -194,6 +203,8 @@ export default function App() {
   const quickFolderInputRef = useRef<HTMLInputElement | null>(null);
   const topAvatarFileInputRef = useRef<HTMLInputElement | null>(null);
   const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchDropdownRef = useRef<HTMLDivElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -202,6 +213,9 @@ export default function App() {
     getLikedTracksFromLocalStorage(activeProfile?.id)
   );
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [customMixCovers, setCustomMixCovers] = useState<Record<string, string>>(() =>
+    getCustomMixCovers(activeProfile?.id)
+  );
   const [hiddenTrackIds, setHiddenTrackIds] = useState<Set<string>>(new Set());
 
   // Start immediately with the curated catalog (including ANGEL GERXMVP), then enrich live HD art & unlimited feeds
@@ -262,7 +276,7 @@ export default function App() {
   const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTab>("now");
 
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
-  const [profileDrawerTab, setProfileDrawerTab] = useState<"overview" | "recent" | "eq">("overview");
+  const [profileDrawerTab, setProfileDrawerTab] = useState<"overview" | "recent" | "eq" | "settings">("overview");
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   // Strictly FALSE on initial start: land directly on Home with compact Mini-Player
@@ -348,12 +362,35 @@ export default function App() {
     return locals;
   }, [activeProfile?.id]);
 
+  // Auto-close desktop Quick Search dropdown whenever the page or main feed scrolls
+  useEffect(() => {
+    if (!desktopSearchFocused) return;
+    const onScroll = (e: Event) => {
+      if (
+        searchDropdownRef.current &&
+        e.target instanceof Node &&
+        searchDropdownRef.current.contains(e.target)
+      ) {
+        return;
+      }
+      setDesktopSearchFocused(false);
+    };
+    const mainEl = mainScrollRef.current;
+    mainEl?.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      mainEl?.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [desktopSearchFocused]);
+
   // Load profile-scoped library, hidden tracks, recent searches, and listening stats on login/switch
   useEffect(() => {
     if (!activeProfile) {
       setListeningStats(EMPTY_STATS);
       setRecentSearches([]);
       setSavedTracks([]);
+      setCustomMixCovers({});
       return;
     }
     const storedHidden = getProfileHiddenTrackIds(activeProfile.id);
@@ -361,6 +398,7 @@ export default function App() {
     setListeningStats(getProfileListeningStats(activeProfile.id));
     setRecentSearches(loadRecentSearches(activeProfile.id));
     setSavedTracks(getLikedTracksFromLocalStorage(activeProfile.id));
+    setCustomMixCovers(getCustomMixCovers(activeProfile.id));
 
     void reloadLibraryData().then((locals) => {
       if (locals.length > 0 && queue.length === 0 && !currentTrack) {
@@ -861,6 +899,36 @@ export default function App() {
     [activeProfile?.id, reloadLibraryData, showToast]
   );
 
+  const handleUpdatePlaylistCover = useCallback(
+    async (playlistId: string, coverUrl: string) => {
+      if (!activeProfile) return;
+      const target = playlists.find((p) => p.id === playlistId);
+      if (!target) return;
+      await savePlaylist({ ...target, coverUrl }, activeProfile.id);
+      await reloadLibraryData();
+      showToast("Cover playlist berhasil diperbarui.");
+    },
+    [activeProfile, playlists, reloadLibraryData, showToast]
+  );
+
+  const handleUpdateMixCover = useCallback(
+    (mixId: string, coverUrl: string) => {
+      if (!activeProfile) return;
+      const next = saveCustomMixCover(mixId, coverUrl, activeProfile.id);
+      setCustomMixCovers(next);
+      setActiveMixPlaylist((prev) =>
+        prev && prev.id === mixId ? { ...prev, coverUrl } : prev
+      );
+      showToast("Cover playlist berhasil diperbarui.");
+    },
+    [activeProfile, showToast]
+  );
+
+  const handleClearLocalCache = useCallback(async () => {
+    await clearSonusLocalCaches();
+    showToast("Cache lirik & artwork sementara dibersihkan.");
+  }, [showToast]);
+
   const handleToggleSaveMix = useCallback(
     async (mix: SearchMixPlaylist) => {
       if (!activeProfile) return;
@@ -1243,19 +1311,22 @@ export default function App() {
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
-            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA]">
+            <span className="hidden xl:inline rounded border border-white/15 px-1.5 py-0.5 tabular-nums text-[10px] text-[#A1A1AA]">
               Ctrl L
             </span>
           </form>
 
-          {/* Instant Search & Recent Searches Dropdown */}
+          {/* Instant Search & Recent Searches Dropdown (Solid Opaque + High Z-Index) */}
           {desktopSearchFocused && (
             <>
               <div
-                className="fixed inset-0 z-30"
+                className="fixed inset-0 z-40"
                 onClick={() => setDesktopSearchFocused(false)}
               />
-              <div className="aura-scroll absolute left-12 right-0 top-12 z-40 max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.1] bg-[#18181C]/92 backdrop-blur-xl p-3 shadow-2xl space-y-2">
+              <div
+                ref={searchDropdownRef}
+                className="aura-scroll absolute left-12 right-0 top-12 z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#141417] p-3 shadow-[0_24px_60px_rgba(0,0,0,0.85)] space-y-2"
+              >
                 {searchQuery.trim() ? (
                   <>
                     <div className="flex items-center justify-between px-2">
@@ -1526,6 +1597,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false);
+                    setProfileDrawerTab("overview");
                     setProfileDrawerOpen(true);
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#FAFAFA] hover:bg-white/10"
@@ -1538,13 +1610,26 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setAccountMenuOpen(false);
+                    setProfileDrawerTab("settings");
+                    setProfileDrawerOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#FAFAFA] hover:bg-white/10"
+                >
+                  <Settings className="h-4 w-4 text-neutral-300" />
+                  <span>Pengaturan &amp; Timer</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
                     setRightSidebarOpen(true);
                     setRightSidebarTab("eq");
                   }}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#FAFAFA] hover:bg-white/10"
                 >
                   <Sliders className="h-4 w-4 text-neutral-300" />
-                  <span>5-Band Equalizer</span>
+                  <span>Equalizer &amp; DSP Audio</span>
                 </button>
 
                 <div className="my-1 border-t border-white/[0.08]" />
@@ -1717,7 +1802,10 @@ export default function App() {
         </aside>
 
         {/* Scrollable Center Main Stage */}
-        <main className="aura-scroll flex-1 min-w-0 bg-[#09090B] px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-40 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5">
+        <main
+          ref={mainScrollRef}
+          className="aura-scroll flex-1 min-w-0 bg-[#09090B] px-3.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-40 lg:rounded-xl lg:overflow-y-auto lg:px-6 lg:py-5"
+        >
           <div className="mx-auto w-full md:max-w-3xl lg:max-w-none">
             {activeMixPlaylist ? (
               <PlaylistDetailView
@@ -1728,6 +1816,8 @@ export default function App() {
                 currentTrackId={currentTrack?.id}
                 isPlaying={isPlaying}
                 downloadingTrackId={downloadingTrackId}
+                customMixCovers={customMixCovers}
+                dataSaverCovers={settings.dataSaverCovers}
                 onBack={() => setActiveMixPlaylist(null)}
                 onPlayTrack={handlePlayTrack}
                 onShufflePlay={handleShufflePlay}
@@ -1736,6 +1826,7 @@ export default function App() {
                 onAddToQueue={addToQueue}
                 onSaveOffline={handleSaveOfflineTrack}
                 onAddTrackToPlaylist={handleAddTrackToPlaylist}
+                onUpdateMixCover={handleUpdateMixCover}
               />
             ) : (
               <>
@@ -1770,6 +1861,8 @@ export default function App() {
                     currentTrackId={currentTrack?.id}
                     isPlaying={isPlaying}
                     downloadingTrackId={downloadingTrackId}
+                    customMixCovers={customMixCovers}
+                    dataSaverCovers={settings.dataSaverCovers}
                     onPlayTrack={handlePlayTrack}
                     onToggleFavorite={handleToggleFavorite}
                     onAddToQueue={addToQueue}
@@ -1792,6 +1885,8 @@ export default function App() {
                     currentTrackId={currentTrack?.id}
                     isPlaying={isPlaying}
                     downloadingTrackId={downloadingTrackId}
+                    customMixCovers={customMixCovers}
+                    dataSaverCovers={settings.dataSaverCovers}
                     searchQuery={searchQuery}
                     searchResults={searchResults}
                     isSearchingOnline={isSearchingOnline}
@@ -1826,6 +1921,7 @@ export default function App() {
                     isPlaying={isPlaying}
                     initialCollection={libraryInitialCollection}
                     downloadingTrackId={downloadingTrackId}
+                    dataSaverCovers={settings.dataSaverCovers}
                     importProgress={importProgress}
                     onImportFiles={handleImportFiles}
                     onPlayTrack={handlePlayTrack}
@@ -1836,6 +1932,7 @@ export default function App() {
                     onDeleteLocalTrack={handleDeleteLocalTrack}
                     onCreatePlaylist={(p) => void handleCreatePlaylist(p)}
                     onDeletePlaylist={handleDeletePlaylist}
+                    onUpdatePlaylistCover={(id, url) => void handleUpdatePlaylistCover(id, url)}
                     onAddTrackToPlaylist={handleAddTrackToPlaylist}
                     onRemoveTrackFromPlaylist={handleRemoveTrackFromPlaylist}
                   />
@@ -1862,6 +1959,8 @@ export default function App() {
           track={currentTrack}
           queue={queue}
           queueIndex={queueIndex}
+          playHistory={playHistory}
+          campurMode={campurMode}
           ambientColor={ambientColor}
           ambientPalette={ambientPalette}
           isPlaying={isPlaying}
@@ -1881,9 +1980,14 @@ export default function App() {
           onSelectPreset={setEQPreset}
           onChangeBand={setEQBand}
           onToggleBassBoost={toggleBassBoost}
+          onUpdateSettings={updateSettings}
+          onResetDSP={resetDSPSettings}
+          onToggleCampurMode={toggleCampurMode}
           onSelectQueueTrack={handlePlayTrack}
           onRemoveQueueIndex={removeFromQueue}
+          onReorderQueue={reorderQueue}
           onClearQueue={handleClearQueue}
+          onClearHistory={clearPlayHistory}
         />
       </div>
 
@@ -1947,10 +2051,19 @@ export default function App() {
         hiddenCount={hiddenTrackIds.size}
         settings={settings}
         isUsingIframe={isUsingIframe}
+        campurMode={campurMode}
+        sleepRemaining={sleepRemaining}
+        sleepAtTrackEnd={sleepAtTrackEnd}
         onUpdateAvatar={handleUpdateAvatar}
         onSelectPreset={setEQPreset}
         onChangeBand={setEQBand}
         onToggleBassBoost={toggleBassBoost}
+        onUpdateSettings={updateSettings}
+        onResetDSP={resetDSPSettings}
+        onToggleCampurMode={toggleCampurMode}
+        onSetSleepTimer={setSleepTimer}
+        onSetSleepAtTrackEnd={setSleepAtTrackEnd}
+        onClearLocalCache={handleClearLocalCache}
         onPlayTrack={handlePlayTrack}
         onResetHiddenTracks={handleResetHiddenTracks}
         onLogout={handleLogoutSwitchProfile}
@@ -1964,6 +2077,7 @@ export default function App() {
         track={currentTrack}
         queue={queue}
         queueIndex={queueIndex}
+        playHistory={playHistory}
         playlists={playlists}
         ambientColor={ambientColor}
         ambientPalette={ambientPalette}
@@ -1999,9 +2113,13 @@ export default function App() {
         onSelectPreset={setEQPreset}
         onChangeBand={setEQBand}
         onToggleBassBoost={toggleBassBoost}
+        onUpdateSettings={updateSettings}
+        onResetDSP={resetDSPSettings}
         onSelectQueueTrack={handlePlayTrack}
         onRemoveQueueIndex={removeFromQueue}
+        onReorderQueue={reorderQueue}
         onClearQueue={handleClearQueue}
+        onClearHistory={clearPlayHistory}
         onNotify={showToast}
       />
 

@@ -102,7 +102,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
   {
     "title": "Satu Bulan",
     "artist": "Bernadya",
-    "album": "Satu Bulan (Originally Performed by Bernadya) [Karaoke Version] - Single",
+    "album": "Sialnya, Hidup Harus Tetap Berjalan",
     "genre": "Indonesian Pop",
     "country": "id",
     "regionTag": "Indonesia",
@@ -234,7 +234,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
   {
     "title": "Timeless",
     "artist": "The Weeknd & Playboi Carti",
-    "album": "Timeless (Remix) [feat. Playboi Carti] - Single",
+    "album": "Hurry Up Tomorrow",
     "genre": "R&B / Hip-Hop",
     "country": "us",
     "regionTag": "Global",
@@ -822,7 +822,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
   {
     "title": "SLOW DANCING IN THE DARK",
     "artist": "Joji",
-    "album": "SLOW DANCING IN THE DARK (Loud Luxury Remix) - Single",
+    "album": "BALLADS 1",
     "genre": "Alternative R&B",
     "country": "us",
     "regionTag": "Global",
@@ -876,7 +876,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Pop Barat",
     "duration": 198,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/GPUg7n8-M6o/hqdefault.jpg",
     "youtubeId": "GPUg7n8-M6o"
   },
   {
@@ -888,7 +888,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 188,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/q-L4svkSj9s/hqdefault.jpg",
     "youtubeId": "q-L4svkSj9s"
   },
   {
@@ -900,7 +900,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 136,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/RDPJcJepwrc/hqdefault.jpg",
     "youtubeId": "RDPJcJepwrc"
   },
   {
@@ -912,7 +912,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Pop Barat",
     "duration": 262,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/OqBuXQLR4Y8/hqdefault.jpg",
     "youtubeId": "OqBuXQLR4Y8"
   },
   {
@@ -960,7 +960,8 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Pop Barat",
     "duration": 182,
-    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2a/98/7d/2a987dd6-2961-b988-d7f1-e7a59f990dce/054391234278.jpg/1000x1000bb.jpg"
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2a/98/7d/2a987dd6-2961-b988-d7f1-e7a59f990dce/054391234278.jpg/1000x1000bb.jpg",
+    "youtubeId": "z0wT6CrEGYg"
   },
   {
     "title": "Dark Red",
@@ -995,7 +996,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 191,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/U-l4ya3ejko/hqdefault.jpg",
     "youtubeId": "U-l4ya3ejko"
   },
   {
@@ -1007,7 +1008,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 312,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/6ONRf7h3Mdk/hqdefault.jpg",
     "youtubeId": "6ONRf7h3Mdk"
   },
   {
@@ -1019,7 +1020,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 205,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/_eDpH4hMW1o/hqdefault.jpg",
     "youtubeId": "_eDpH4hMW1o"
   },
   {
@@ -1031,7 +1032,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 158,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/Ec3LoKpGJxY/hqdefault.jpg",
     "youtubeId": "Ec3LoKpGJxY"
   },
   {
@@ -1115,13 +1116,13 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 221,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/61ymOWwOwuk/hqdefault.jpg",
     "youtubeId": "61ymOWwOwuk"
   },
   {
     "title": "Mask Off",
     "artist": "Future",
-    "album": "Mask Off (Marshmello Remix) - Single",
+    "album": "FUTURE",
     "genre": "Hip-Hop / Trap",
     "country": "us",
     "regionTag": "Global",
@@ -1193,7 +1194,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
   {
     "title": "Redbone",
     "artist": "Childish Gambino",
-    "album": "Redbone (Originally Performed by Childish Gambino) [Karaoke Version] - Single",
+    "album": "\"Awaken, My Love!\"",
     "genre": "R&B / Funk",
     "country": "us",
     "regionTag": "Global",
@@ -1235,7 +1236,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 250,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/FjVjHkezTIM/hqdefault.jpg",
     "youtubeId": "FjVjHkezTIM"
   },
   {
@@ -1247,7 +1248,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 239,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/onbC6N-QGPc/hqdefault.jpg",
     "youtubeId": "onbC6N-QGPc"
   },
   {
@@ -1259,7 +1260,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 166,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/pgN-vvVVxMA/hqdefault.jpg",
     "youtubeId": "pgN-vvVVxMA"
   },
   {
@@ -1343,7 +1344,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
     "duration": 204,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/W0DM5lcj6mw/hqdefault.jpg",
     "youtubeId": "W0DM5lcj6mw"
   },
   {
@@ -1367,7 +1368,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 240,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/GCdwKhTtNNw/hqdefault.jpg",
     "youtubeId": "GCdwKhTtNNw"
   },
   {
@@ -1379,7 +1380,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 260,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/_lMlsPQJs6U/hqdefault.jpg",
     "youtubeId": "_lMlsPQJs6U"
   },
   {
@@ -1475,7 +1476,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
     "duration": 187,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/_1oO4wzPCmE/hqdefault.jpg",
     "youtubeId": "_1oO4wzPCmE"
   },
   {
@@ -1487,7 +1488,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
     "duration": 216,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/g9j5UzxEhEM/hqdefault.jpg",
     "youtubeId": "g9j5UzxEhEM"
   },
   {
@@ -1499,7 +1500,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Pop Barat",
     "duration": 189,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/SlPhMPnQ58k/hqdefault.jpg",
     "youtubeId": "SlPhMPnQ58k"
   },
   {
@@ -1583,7 +1584,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 215,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/OXtZfPZIex4/hqdefault.jpg",
     "youtubeId": "OXtZfPZIex4"
   },
   {
@@ -1595,7 +1596,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "R&B & Chill",
     "duration": 211,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/vx6_vegEilY/hqdefault.jpg",
     "youtubeId": "vx6_vegEilY"
   },
   {
@@ -1607,7 +1608,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Hip-Hop",
     "duration": 133,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/K6BRna4_bmg/hqdefault.jpg",
     "youtubeId": "K6BRna4_bmg"
   },
   {
@@ -1703,7 +1704,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 277,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/pjhOjHDX0A8/hqdefault.jpg",
     "youtubeId": "pjhOjHDX0A8"
   },
   {
@@ -1715,7 +1716,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 205,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/wnAKxtEi78c/hqdefault.jpg",
     "youtubeId": "wnAKxtEi78c"
   },
   {
@@ -1823,7 +1824,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 238,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/0g9b7Mgm3oo/hqdefault.jpg",
     "youtubeId": "0g9b7Mgm3oo"
   },
   {
@@ -1835,7 +1836,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 210,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/gu6rT1Jelis/hqdefault.jpg",
     "youtubeId": "gu6rT1Jelis"
   },
   {
@@ -1943,7 +1944,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 332,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/sjjhLDPT5_g/hqdefault.jpg",
     "youtubeId": "sjjhLDPT5_g"
   },
   {
@@ -1955,7 +1956,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 268,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/elQNig8tfLo/hqdefault.jpg",
     "youtubeId": "elQNig8tfLo"
   },
   {
@@ -2075,7 +2076,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Indonesia",
     "moodCategory": "Indo Santai",
     "duration": 204,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/0Hg2v8XA6ME/hqdefault.jpg",
     "youtubeId": "0Hg2v8XA6ME"
   },
   {
@@ -2363,7 +2364,7 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
     "duration": 215,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/p7J5u1irJA4/hqdefault.jpg",
     "youtubeId": "p7J5u1irJA4"
   },
   {
@@ -2423,34 +2424,120 @@ export const CURATED_TOP_HITS_ORIGINAL: CuratedHitSeed[] = [
     "regionTag": "Global",
     "moodCategory": "House Music",
     "duration": 248,
-    "coverUrl": "",
+    "coverUrl": "https://i.ytimg.com/vi/u31thuMehjM/hqdefault.jpg",
     "youtubeId": "u31thuMehjM"
   },
   {
-    "title": "SILENT KNIGHT",
-    "artist": "PHNKRR",
-    "album": "SILENT KNIGHT - Single",
+    "title": "NIMBUS",
+    "artist": "GERXMVP",
+    "album": "NIMBUS - Single",
     "genre": "Electronic / Phonk",
     "country": "us",
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
     "duration": 132,
-    "coverUrl": ""
+    "coverUrl": "https://i.ytimg.com/vi/DYK5K_Ar3b8/hqdefault.jpg",
+    "youtubeId": "aaN2_tb0y6k"
   },
   {
-    "title": "VELOCIDAD",
-    "artist": "PHNKRR",
-    "album": "VELOCIDAD - Single",
-    "genre": "Brazilian Phonk",
+    "title": "METAMORPHOSIS",
+    "artist": "INTERWORLD",
+    "album": "METAMORPHOSIS - Single",
+    "genre": "Electronic / Phonk",
     "country": "us",
     "regionTag": "Global",
     "moodCategory": "Nge-Beat / Workout",
-    "duration": 126,
-    "coverUrl": ""
+    "duration": 142,
+    "coverUrl": "https://i.ytimg.com/vi/NS9z2QHcZdY/hqdefault.jpg",
+    "youtubeId": "NS9z2QHcZdY"
+  },
+  {
+    "title": "Close Eyes",
+    "artist": "DVRST",
+    "album": "Close Eyes - Single",
+    "genre": "Electronic / Phonk",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "Nge-Beat / Workout",
+    "duration": 132,
+    "coverUrl": "https://i.ytimg.com/vi/ao4RCon11eY/hqdefault.jpg",
+    "youtubeId": "ao4RCon11eY"
+  },
+  {
+    "title": "Let Me Love You",
+    "artist": "DJ Snake & Justin Bieber",
+    "album": "Encore",
+    "genre": "Electronic / House",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "House Music",
+    "duration": 206,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/38/6d/64/386d64d2-c311-4ea5-0841-99658f6f7253/16UMGIM39232.rgb.jpg/1000x1000bb.jpg",
+    "youtubeId": "SMs0GnYze34"
+  },
+  {
+    "title": "Taki Taki",
+    "artist": "DJ Snake, Selena Gomez, Ozuna & Cardi B",
+    "album": "Carte Blanche",
+    "genre": "Electronic / Dance",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "House Music",
+    "duration": 213,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/2c/f4/5e/2cf45e80-3ae7-d1a5-ced2-04c609101a02/19UM1IM06845.rgb.jpg/1000x1000bb.jpg",
+    "youtubeId": "ixkoVwKQaJg"
+  },
+  {
+    "title": "Lean On",
+    "artist": "Major Lazer & DJ Snake",
+    "album": "Peace Is The Mission",
+    "genre": "Electronic / Dance",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "House Music",
+    "duration": 177,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/3a/9b/bd/3a9bbdba-5829-91c8-1349-cc04cdaf3423/653738030629_Cover.jpg/1000x1000bb.jpg",
+    "youtubeId": "rn9AQoI7mYU"
+  },
+  {
+    "title": "overseas",
+    "artist": "Ken Carson",
+    "album": "A Great Chaos (Deluxe)",
+    "genre": "Hip-Hop / Rage",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "Hip-Hop",
+    "duration": 141,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/40/0e/d8/400ed87c-13f3-9ebf-4716-4ffca2a9f001/24UMGIM35527.rgb.jpg/1000x1000bb.jpg",
+    "youtubeId": "80M6sAU9DY4"
+  },
+  {
+    "title": "ss",
+    "artist": "Ken Carson",
+    "album": "A Great Chaos (Deluxe)",
+    "genre": "Hip-Hop / Rage",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "Hip-Hop",
+    "duration": 185,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d3/bd/34/d3bd34aa-fc46-6496-9707-88ca3b60389a/23UM1IM16969.rgb.jpg/1000x1000bb.jpg",
+    "youtubeId": "TMzs6GvsZXU"
+  },
+  {
+    "title": "Jennifer's Body",
+    "artist": "Ken Carson",
+    "album": "A Great Chaos",
+    "genre": "Hip-Hop / Rage",
+    "country": "us",
+    "regionTag": "Global",
+    "moodCategory": "Hip-Hop",
+    "duration": 163,
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d3/bd/34/d3bd34aa-fc46-6496-9707-88ca3b60389a/23UM1IM16969.rgb.jpg/1000x1000bb.jpg",
+    "youtubeId": "CSMiPngo4uE"
   }
 ];
 
-const EXPLICIT_TRACK_PATTERN = /travis scott|a\$ap rocky|kendrick lamar|sza|frank ocean|drake|starboy|the hills|gerxmvp|say3am|phnkrr|playboi carti|21 savage|future|metro boomin|kanye west|tyler, the creator|eminem|juice wrld|xxxtentacion/i;
+const EXPLICIT_TRACK_PATTERN = /travis scott|a\$ap rocky|kendrick lamar|sza|frank ocean|drake|starboy|the hills|gerxmvp|say3am|ken carson|playboi carti|21 savage|future|metro boomin|kanye west|tyler, the creator|eminem|juice wrld|xxxtentacion/i;
 
 export const INITIAL_TOP_HITS_CHART: ChartTrack[] = CURATED_TOP_HITS_ORIGINAL.map(
   (seed, idx) => ({

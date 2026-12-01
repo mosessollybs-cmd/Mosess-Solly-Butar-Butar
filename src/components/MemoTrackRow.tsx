@@ -89,7 +89,7 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
           </button>
         ) : typeof rank === "number" ? (
           <span
-            className={`font-mono-tabular text-[11px] font-medium ${
+            className={`tabular-nums text-[11px] font-medium ${
               isActive ? "text-[#FF6B35]" : "text-[#A1A1AA]"
             }`}
           >
@@ -174,7 +174,7 @@ const TrackRowInner: React.FC<MemoTrackRowProps> = ({
         </span>
       )}
 
-      <span className="hidden sm:inline font-mono-tabular text-xs text-[#A1A1AA] shrink-0">
+      <span className="hidden sm:inline tabular-nums text-xs text-[#A1A1AA] shrink-0">
         {track.duration ? formatTime(track.duration) : "Full"}
       </span>
 

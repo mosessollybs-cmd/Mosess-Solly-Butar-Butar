@@ -205,6 +205,45 @@ export async function compressAvatarImageFile(file: File): Promise<string> {
   });
 }
 
+export async function compressCoverImageFile(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Format file harus berupa gambar (JPG, PNG, atau WebP).");
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error("Ukuran gambar maksimal 8 MB.");
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Format gambar tidak didukung."));
+      img.onload = () => {
+        try {
+          const size = 600;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas tidak tersedia."));
+            return;
+          }
+          const minSide = Math.min(img.width, img.height);
+          const sx = Math.max(0, (img.width - minSide) / 2);
+          const sy = Math.max(0, (img.height - minSide) / 2);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        } catch {
+          reject(new Error("Gagal memproses gambar cover."));
+        }
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function logoutCurrentSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }

@@ -419,7 +419,7 @@ async function searchOfficialYouTubeAudio(
   const queryOfficial = hasSuffix ? rawQuery : `${rawQuery} Official Audio`;
   const needBroadOfficial = excludeIds.size > 0;
 
-  const [topicList, officialList, lyricList, generalList] = await Promise.all([
+  const [topicList, officialList, lyricListInit, generalListInit] = await Promise.all([
     fetchYouTubeCandidatesForQuery(queryTopic),
     fetchYouTubeCandidatesForQuery(queryOfficial),
     needBroadOfficial
@@ -429,6 +429,28 @@ async function searchOfficialYouTubeAudio(
       ? fetchYouTubeCandidatesForQuery(rawQuery)
       : Promise.resolve([] as RawYouTubeCandidate[]),
   ]);
+
+  let lyricList = lyricListInit;
+  let generalList = generalListInit;
+
+  const preFilteredCount = [...topicList, ...officialList].filter(
+    (c) => !excludeIds.has(c.videoId) && !isRejectedNonOriginal(c.title, c.uploader, rawQuery)
+  ).length;
+
+  // Escalate automatically if Topic/Official Audio yielded fewer than 2 clean hits
+  if (!needBroadOfficial && preFilteredCount < 2) {
+    const cleanBase = rawQuery
+      .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ")
+      .replace(/\b(official audio|topic|official lyric)\b/gi, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    const [extraLyric, extraGeneral] = await Promise.all([
+      fetchYouTubeCandidatesForQuery(`${cleanBase || rawQuery} official lyric`),
+      fetchYouTubeCandidatesForQuery(cleanBase || rawQuery),
+    ]);
+    lyricList = extraLyric;
+    generalList = extraGeneral;
+  }
 
   const byId = new Map<string, RawYouTubeCandidate>();
   for (const c of [...topicList, ...officialList, ...lyricList, ...generalList]) {
@@ -573,7 +595,17 @@ async function startServer() {
       let topTrack: NormalizedYouTubeTrack | null = null;
 
       if (!youtubeId && rawQ) {
-        const tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 4);
+        let tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 4);
+        if (tracks.length === 0) {
+          const stripped = rawQ
+            .replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, " ")
+            .replace(/\b(?:feat|ft)\.?\s+[^-–]+/gi, " ")
+            .replace(/\s{2,}/g, " ")
+            .trim();
+          if (stripped && stripped.toLowerCase() !== rawQ.toLowerCase()) {
+            tracks = await searchOfficialYouTubeAudio(stripped.slice(0, 120), 4);
+          }
+        }
         topTrack = tracks[0] ?? null;
         youtubeId = topTrack?.youtubeId || "";
       }
@@ -880,7 +912,7 @@ async function startServer() {
           systemInstruction: `Kamu adalah Sonus AI Mood DJ — kurator musik yang sangat paham bahasa gaul Indonesia sehari-hari (contoh: "bre", "santuy", "adem", "pulang kerja", "begadang", "galau", "balikin mood", "nge-beat", "lari", "ngoding") sekaligus bahasa Inggris.
 Tugasmu:
 1. Jawab pengguna dengan nada santai, hangat, elegan, dan tidak lebay dalam bahasa yang sesuai dengan input pengguna (Indonesia atau Inggris).
-2. Tentukan profil audio (targetBpmMin, targetBpmMax, energyLevel: "low" | "medium" | "high", eqSuggestion: "Flat" | "Bass Boost" | "Vocal Clear" | "Night Calm").
+2. Tentukan profil audio (targetBpmMin, targetBpmMax, energyLevel: "low" | "medium" | "high", eqSuggestion: "Flat" | "Deep Bass" | "Bass & Treble" | "R&B / Hip-Hop" | "Electronic / House" | "Vocal Clear").
 3. Pilih ID lagu lokal yang paling cocok dari array localTracks (jika ada dan sesuai mood; bisa kosong jika localTracks kosong).
 4. Berikan 5 rekomendasi lagu ORIGINAL RESMI dari musisi/penyanyi terkenal internasional maupun Indonesia (seperti The Weeknd, Bruno Mars, SZA, Sabrina Carpenter, Drake, Kendrick Lamar, NIKI, Billie Eilish, Tulus, Hindia, Bernadya, dll — BUKAN lagu AI atau artis fiktif). Sertakan title, artist, searchQuery ("<title> <artist> Official Audio"), vibe, dan bpmEstimate.`,
           responseMimeType: "application/json",
@@ -903,7 +935,7 @@ Tugasmu:
               },
               eqSuggestion: {
                 type: Type.STRING,
-                description: "Flat, Bass Boost, Vocal Clear, atau Night Calm",
+                description: "Flat, Deep Bass, Bass & Treble, R&B / Hip-Hop, Electronic / House, atau Vocal Clear",
               },
               matchedLocalIds: {
                 type: Type.ARRAY,

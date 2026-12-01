@@ -52,7 +52,7 @@ const ProgressScrubber: React.FC<ProgressScrubberProps> = ({
 
   return (
     <div className="flex w-full items-center gap-2.5">
-      <span className="font-mono-tabular w-9 text-right text-[11px] text-neutral-400">
+      <span className="tabular-nums w-9 text-right text-[11px] text-neutral-400">
         {formatTime(currentTime)}
       </span>
       <input
@@ -66,7 +66,7 @@ const ProgressScrubber: React.FC<ProgressScrubberProps> = ({
         onChange={(e) => onSeek(Number(e.target.value))}
         className="aura-range flex-1 disabled:opacity-40"
       />
-      <span className="font-mono-tabular w-9 text-[11px] text-neutral-400">
+      <span className="tabular-nums w-9 text-[11px] text-neutral-400">
         {formatTime(maxDur)}
       </span>
     </div>

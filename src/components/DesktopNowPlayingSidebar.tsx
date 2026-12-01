@@ -28,6 +28,8 @@ interface DesktopNowPlayingSidebarProps {
   track: Track | null;
   queue: Track[];
   queueIndex: number;
+  playHistory: Track[];
+  campurMode: boolean;
   ambientColor: string;
   ambientPalette: AmbientPalette;
   isPlaying: boolean;
@@ -47,9 +49,14 @@ interface DesktopNowPlayingSidebarProps {
   onSelectPreset: (preset: Exclude<EQPresetName, "Custom">) => void;
   onChangeBand: (index: number, value: number) => void;
   onToggleBassBoost: () => void;
+  onUpdateSettings: (patch: Partial<AudioSettings>) => void;
+  onResetDSP: () => void;
+  onToggleCampurMode: () => void;
   onSelectQueueTrack: (track: Track) => void;
   onRemoveQueueIndex: (idx: number) => void;
+  onReorderQueue: (fromIdx: number, toIdx: number) => void;
   onClearQueue: () => void;
+  onClearHistory: () => void;
 }
 
 export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> = ({
@@ -60,6 +67,8 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   track,
   queue,
   queueIndex,
+  playHistory,
+  campurMode,
   ambientColor,
   ambientPalette,
   isPlaying,
@@ -75,9 +84,14 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
   onSelectPreset,
   onChangeBand,
   onToggleBassBoost,
+  onUpdateSettings,
+  onResetDSP,
+  onToggleCampurMode,
   onSelectQueueTrack,
   onRemoveQueueIndex,
+  onReorderQueue,
   onClearQueue,
+  onClearHistory,
 }) => {
   const [lyricsRaw, setLyricsRaw] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
@@ -234,21 +248,26 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
       <div className="aura-scroll flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
         {activeTab === "eq" ? (
           <EqualizerPanel
-            eqPreset={settings.eqPreset}
-            eqBands={settings.eqBands}
-            bassBoost={settings.bassBoost}
+            settings={settings}
             onSelectPreset={onSelectPreset}
             onChangeBand={onChangeBand}
             onToggleBassBoost={onToggleBassBoost}
+            onUpdateSettings={onUpdateSettings}
+            onResetDSP={onResetDSP}
             isYouTube={isUsingIframe}
           />
         ) : activeTab === "queue" ? (
           <QueuePanel
             queue={queue}
             queueIndex={queueIndex}
+            historyTracks={playHistory}
+            campurMode={campurMode}
+            onToggleCampurMode={onToggleCampurMode}
             onSelectIndex={onSelectQueueTrack}
             onRemoveIndex={onRemoveQueueIndex}
+            onReorderQueue={onReorderQueue}
             onClearQueue={onClearQueue}
+            onClearHistory={onClearHistory}
           />
         ) : !track ? (
           <div className="rounded-xl bg-[#242429]/60 p-6 text-center space-y-2">
@@ -329,7 +348,10 @@ export const DesktopNowPlayingSidebar: React.FC<DesktopNowPlayingSidebarProps> =
               }}
               className="relative overflow-hidden rounded-xl p-4 space-y-2.5 shadow-lg border border-white/[0.08]"
             >
-              <AmbientLyricsBackdrop palette={ambientPalette} intensity="subtle" />
+              <AmbientLyricsBackdrop
+                palette={ambientPalette}
+                intensity={settings.ambientIntensity === "vibrant" ? "vibrant" : "subtle"}
+              />
 
               <div className="relative z-10 flex items-center justify-between">
                 <span className="text-xs font-extrabold text-white drop-shadow">

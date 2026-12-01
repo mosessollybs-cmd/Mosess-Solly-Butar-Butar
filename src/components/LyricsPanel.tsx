@@ -4,7 +4,6 @@ import {
   FileText,
   Loader2,
   RefreshCw,
-  Sparkles,
 } from "lucide-react";
 import type { Track } from "../types/music";
 import { getLyrics, saveLyrics } from "../services/db";
@@ -21,6 +20,7 @@ interface LyricsPanelProps {
   isPlaying: boolean;
   onSeek?: (seconds: number) => void;
   immersive?: boolean;
+  textSize?: "normal" | "large";
 }
 
 export function cleanLyricTitle(t: string): string {
@@ -212,6 +212,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
   isPlaying,
   onSeek,
   immersive = false,
+  textSize = "normal",
 }) => {
   const [activeLineIdx, setActiveLineIdx] = useState(-1);
   const [liveDuration, setLiveDuration] = useState(duration);
@@ -435,28 +436,22 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
     };
   };
 
+  const isLargeText = textSize === "large";
+
   return (
     <div className="flex h-full min-h-0 flex-col space-y-2">
-      {/* Clean Read-Only Header (No Edit Button) */}
+      {/* Ultra-Clean Read-Only Header (No Live Sync Pill, No Edit Button) */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3
-              className={`truncate font-bold ${
-                immersive
-                  ? "text-xs uppercase tracking-[0.14em] text-white/75"
-                  : "text-sm text-white"
-              }`}
-            >
-              {immersive ? "Lirik" : track.title}
-            </h3>
-            {parsed.isSynced && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#FF6B35] shrink-0">
-                <Sparkles className="h-3 w-3" />
-                Live Sync
-              </span>
-            )}
-          </div>
+          <h3
+            className={`truncate font-bold ${
+              immersive
+                ? "text-xs uppercase tracking-[0.14em] text-white/75"
+                : "text-sm text-white"
+            }`}
+          >
+            {immersive ? "Lirik" : track.title}
+          </h3>
           {!immersive && <p className="truncate text-xs text-[#A1A1AA]">{track.artist}</p>}
         </div>
 
@@ -591,10 +586,18 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                   className={`tracking-tight transition-colors duration-300 ${
                     immersive
                       ? isActive
-                        ? "text-xl sm:text-2xl lg:text-[28px] leading-[1.26] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.22)]"
+                        ? isLargeText
+                          ? "text-2xl sm:text-3xl lg:text-[32px] leading-[1.24] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.22)]"
+                          : "text-xl sm:text-2xl lg:text-[28px] leading-[1.26] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.22)]"
+                        : isLargeText
+                        ? "text-xl sm:text-2xl lg:text-[26px] leading-[1.3] font-bold"
                         : "text-lg sm:text-xl lg:text-[23px] leading-[1.32] font-bold"
                       : isActive
-                      ? "text-lg sm:text-xl leading-snug font-extrabold text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.22)]"
+                      ? isLargeText
+                        ? "text-xl sm:text-2xl leading-snug font-extrabold text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.22)]"
+                        : "text-lg sm:text-xl leading-snug font-extrabold text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.22)]"
+                      : isLargeText
+                      ? "text-lg sm:text-xl leading-snug font-bold"
                       : "text-base sm:text-[17px] leading-snug font-bold"
                   }`}
                 >
@@ -602,7 +605,7 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 </span>
                 {!immersive && (
                   <span
-                    className={`font-mono-tabular mt-1 text-[10px] shrink-0 transition-opacity ${
+                    className={`tabular-nums mt-1 text-[10px] shrink-0 transition-opacity ${
                       isActive
                         ? "text-[#FF6B35] opacity-100"
                         : "text-neutral-500 opacity-0 group-hover:opacity-100"
@@ -647,10 +650,18 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
                 className={`sonus-lyric-line rounded-xl px-2 py-1 origin-left hover:!opacity-95 hover:!blur-none ${
                   immersive
                     ? isActive
-                      ? "text-xl sm:text-2xl lg:text-[26px] leading-[1.3] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.2)]"
+                      ? isLargeText
+                        ? "text-2xl sm:text-3xl lg:text-[30px] leading-[1.26] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.2)]"
+                        : "text-xl sm:text-2xl lg:text-[26px] leading-[1.3] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.2)]"
+                      : isLargeText
+                      ? "text-xl sm:text-2xl lg:text-[25px] leading-[1.32] font-bold text-white/80"
                       : "text-lg sm:text-xl lg:text-[22px] leading-[1.35] font-bold text-white/80"
                     : isActive
-                    ? "text-lg font-extrabold text-white"
+                    ? isLargeText
+                      ? "text-xl font-extrabold text-white"
+                      : "text-lg font-extrabold text-white"
+                    : isLargeText
+                    ? "text-lg font-bold text-white/80"
                     : "text-base font-bold text-white/80"
                 }`}
               >
@@ -683,15 +694,6 @@ export const LyricsPanel: React.FC<LyricsPanelProps> = ({
               <span>Coba Muat Ulang Lirik</span>
             </button>
           )}
-        </div>
-      )}
-
-      {isPlaying && parsed.isSynced && activeDisplayIndex >= 0 && (
-        <div className="flex shrink-0 items-center justify-between text-[10px] text-white/55 px-1">
-          <span>Sonus Live Sync</span>
-          <span className="font-mono-tabular">
-            {activeDisplayIndex + 1} / {displayItems.length}
-          </span>
         </div>
       )}
     </div>

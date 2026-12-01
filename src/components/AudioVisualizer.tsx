@@ -285,7 +285,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span>Bass</span>
-              <span className="font-mono-tabular text-neutral-500">20–250Hz</span>
+              <span className="tabular-nums text-neutral-500">20–250Hz</span>
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
               <div
@@ -299,7 +299,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span>Mid</span>
-              <span className="font-mono-tabular text-neutral-500">250–2.5k</span>
+              <span className="tabular-nums text-neutral-500">250–2.5k</span>
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
               <div
@@ -313,7 +313,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span>Highs</span>
-              <span className="font-mono-tabular text-neutral-500">2.5–15k</span>
+              <span className="tabular-nums text-neutral-500">2.5–15k</span>
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
               <div

@@ -18,7 +18,7 @@ import type {
 import { MemoTrackRow } from "./MemoTrackRow";
 import { chartItemToTrack } from "./HomeView";
 import { DEFAULT_COVER_IMAGE } from "../services/trackImporter";
-import { buildSearchMixPlaylists } from "../services/musicApi";
+import { applyCoverQuality, buildSearchMixPlaylists } from "../services/musicApi";
 import type { PlayTrackOptions } from "../hooks/useAuraPlayer";
 import moodCalmNight from "../assets/images/mood_calm_night_1795856990767.jpg";
 import moodFocusStudio from "../assets/images/mood_focus_studio_1795856992049.jpg";
@@ -95,6 +95,8 @@ interface SearchViewProps {
   currentTrackId?: string;
   isPlaying: boolean;
   downloadingTrackId: string | null;
+  customMixCovers?: Record<string, string>;
+  dataSaverCovers?: boolean;
   searchQuery: string;
   searchResults: Track[];
   isSearchingOnline: boolean;
@@ -126,6 +128,8 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
   currentTrackId,
   isPlaying,
   downloadingTrackId,
+  customMixCovers,
+  dataSaverCovers = false,
   searchQuery,
   searchResults,
   isSearchingOnline,
@@ -453,34 +457,39 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
                   Ketuk untuk buka daftar lagu
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                {searchMixPlaylists.map((mix) => (
-                  <button
-                    key={mix.id}
-                    type="button"
-                    onClick={() => onOpenMixPlaylist(mix)}
-                    className="group flex flex-col rounded-xl bg-[#18181C]/78 border border-white/[0.08] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242429] hover:shadow-xl"
-                  >
-                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#242429] shadow-lg">
-                      <img
-                        src={mix.coverUrl || DEFAULT_COVER_IMAGE}
-                        alt={mix.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
-                        }}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </div>
-                    <p className="mt-2.5 truncate text-sm font-bold text-[#FAFAFA]">
-                      {mix.title}
-                    </p>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">
-                      {mix.badgeLabel} · {mix.tracks.length} lagu
-                    </p>
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
+                {searchMixPlaylists.map((mix) => {
+                  const coverUrl =
+                    applyCoverQuality(customMixCovers?.[mix.id] || mix.coverUrl, dataSaverCovers) ||
+                    DEFAULT_COVER_IMAGE;
+                  return (
+                    <button
+                      key={mix.id}
+                      type="button"
+                      onClick={() => onOpenMixPlaylist({ ...mix, coverUrl })}
+                      className="group flex flex-col rounded-2xl bg-[#18181C]/78 border border-white/[0.08] p-3 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242429] hover:shadow-xl"
+                    >
+                      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#242429] shadow-[0_14px_32px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.08]">
+                        <img
+                          src={coverUrl}
+                          alt={mix.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                          }}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                      <p className="mt-2.5 truncate text-sm font-bold text-[#FAFAFA]">
+                        {mix.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-[#A1A1AA]">
+                        {mix.badgeLabel} · {mix.tracks.length} lagu
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -596,18 +605,23 @@ const SearchViewInner: React.FC<SearchViewProps> = ({
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               {GENRE_TILES.map((tile) => {
+                const mixId = `genre_mix_${tile.id}`;
                 const matchingTracks =
                   tile.category === "Semua"
                     ? curatedTracks
                     : curatedTracks.filter((t) => t.moodCategory === tile.category);
-                const matchingArt = matchingTracks[0]?.coverUrl || tile.fallbackArt;
+                const matchingArt =
+                  applyCoverQuality(
+                    customMixCovers?.[mixId] || matchingTracks[0]?.coverUrl || tile.fallbackArt,
+                    dataSaverCovers
+                  ) || tile.fallbackArt;
                 return (
                   <button
                     key={tile.id}
                     type="button"
                     onClick={() =>
                       onOpenMixPlaylist({
-                        id: `genre_mix_${tile.id}`,
+                        id: mixId,
                         title: tile.label,
                         description: `Kumpulan lagu resmi bergenre ${tile.label}.`,
                         coverUrl: matchingArt,

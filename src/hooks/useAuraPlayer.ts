@@ -26,9 +26,11 @@ import {
 
 export const EQ_PRESETS: Record<Exclude<EQPresetName, "Custom">, EQBands> = {
   Flat: [0, 0, 0, 0, 0],
-  "Bass Boost": [6.5, 4.0, 0, 1.0, 2.0],
+  "Deep Bass": [7.5, 4.5, -0.5, 0.5, 1.5],
+  "Bass & Treble": [6.5, 2.5, -1.5, 3.0, 6.0],
+  "R&B / Hip-Hop": [6.0, 3.5, 0.5, 2.0, 3.5],
+  "Electronic / House": [5.5, 3.0, -1.0, 3.5, 5.0],
   "Vocal Clear": [-2.0, 1.0, 4.5, 5.0, 2.0],
-  "Night Calm": [-3.0, -1.0, 1.5, -1.5, -4.0],
 };
 
 export const EQ_FREQUENCIES = [60, 230, 910, 3600, 14000] as const;
@@ -91,8 +93,12 @@ interface SingletonAudioGraph {
   fallbackAudio: HTMLAudioElement;
   audioCtx: AudioContext | null;
   sourceNode: MediaElementAudioSourceNode | null;
-  eqFilters: BiquadFilterNode[];
+  subBassFilter: BiquadFilterNode | null;
   bassFilter: BiquadFilterNode | null;
+  eqFilters: BiquadFilterNode[];
+  vocalFilter: BiquadFilterNode | null;
+  trebleFilter: BiquadFilterNode | null;
+  compressor: DynamicsCompressorNode | null;
   analyser: AnalyserNode | null;
   gainNode: GainNode | null;
   currentObjectUrl: string | null;
@@ -129,8 +135,12 @@ function getSingletonGraph(): SingletonAudioGraph {
       fallbackAudio,
       audioCtx: null,
       sourceNode: null,
-      eqFilters: [],
+      subBassFilter: null,
       bassFilter: null,
+      eqFilters: [],
+      vocalFilter: null,
+      trebleFilter: null,
+      compressor: null,
       analyser: null,
       gainNode: null,
       currentObjectUrl: null,
@@ -139,34 +149,63 @@ function getSingletonGraph(): SingletonAudioGraph {
   return singletonGraph;
 }
 
+function setAudioParamSmooth(
+  param: AudioParam,
+  value: number,
+  ctx: AudioContext | null
+) {
+  if (ctx && typeof param.setTargetAtTime === "function") {
+    param.setTargetAtTime(value, ctx.currentTime, 0.014);
+  } else {
+    param.value = value;
+  }
+}
+
 function syncGraphParameters(graph: SingletonAudioGraph, next: AudioSettings) {
   const ctx = graph.audioCtx;
-  const now = ctx ? ctx.currentTime : 0;
 
   graph.eqFilters.forEach((filter, idx) => {
-    const target = next.eqBands[idx] ?? 0;
-    if (ctx && typeof filter.gain.setTargetAtTime === "function") {
-      filter.gain.setTargetAtTime(target, now, 0.012);
-    } else {
-      filter.gain.value = target;
-    }
+    setAudioParamSmooth(filter.gain, next.eqBands[idx] ?? 0, ctx);
   });
 
+  if (graph.subBassFilter) {
+    const subGain = ((next.subBassPunch ?? 0) / 100) * 10.5;
+    setAudioParamSmooth(graph.subBassFilter.gain, subGain, ctx);
+  }
+
   if (graph.bassFilter) {
-    const bassGain = next.bassBoost ? 7.5 : 0;
-    if (ctx && typeof graph.bassFilter.gain.setTargetAtTime === "function") {
-      graph.bassFilter.gain.setTargetAtTime(bassGain, now, 0.012);
+    const amountPct = next.bassBoostAmount ?? (next.bassBoost ? 65 : 0);
+    const bassGain = next.bassBoost
+      ? (Math.max(25, amountPct) / 100) * 10
+      : (amountPct / 100) * 10;
+    setAudioParamSmooth(graph.bassFilter.gain, bassGain, ctx);
+  }
+
+  if (graph.vocalFilter) {
+    const vocalGain = ((next.vocalBoost ?? 0) / 100) * 7.5;
+    setAudioParamSmooth(graph.vocalFilter.gain, vocalGain, ctx);
+  }
+
+  if (graph.trebleFilter) {
+    const trebleGain = ((next.trebleClarity ?? 0) / 100) * 8.5;
+    setAudioParamSmooth(graph.trebleFilter.gain, trebleGain, ctx);
+  }
+
+  if (graph.compressor) {
+    if (next.autoNormalize) {
+      setAudioParamSmooth(graph.compressor.threshold, -22, ctx);
+      setAudioParamSmooth(graph.compressor.knee, 18, ctx);
+      setAudioParamSmooth(graph.compressor.ratio, 4.2, ctx);
+      setAudioParamSmooth(graph.compressor.attack, 0.004, ctx);
+      setAudioParamSmooth(graph.compressor.release, 0.25, ctx);
     } else {
-      graph.bassFilter.gain.value = bassGain;
+      setAudioParamSmooth(graph.compressor.threshold, 0, ctx);
+      setAudioParamSmooth(graph.compressor.ratio, 1, ctx);
     }
   }
 
   if (graph.gainNode) {
-    if (ctx && typeof graph.gainNode.gain.setTargetAtTime === "function") {
-      graph.gainNode.gain.setTargetAtTime(next.volume, now, 0.012);
-    } else {
-      graph.gainNode.gain.value = next.volume;
-    }
+    setAudioParamSmooth(graph.gainNode.gain, next.volume, ctx);
   }
 
   graph.corsAudio.volume = graph.sourceNode ? 1 : next.volume;
@@ -186,6 +225,17 @@ function ensureSingletonAudioGraph(currentSettings: AudioSettings): SingletonAud
     const source = ctx.createMediaElementSource(graph.corsAudio);
     graph.sourceNode = source;
 
+    const subBass = ctx.createBiquadFilter();
+    subBass.type = "peaking";
+    subBass.frequency.value = 55;
+    subBass.Q.value = 1.15;
+    graph.subBassFilter = subBass;
+
+    const bassBoost = ctx.createBiquadFilter();
+    bassBoost.type = "lowshelf";
+    bassBoost.frequency.value = 95;
+    graph.bassFilter = bassBoost;
+
     const filters: BiquadFilterNode[] = EQ_FREQUENCIES.map((freq, idx) => {
       const filter = ctx.createBiquadFilter();
       filter.frequency.value = freq;
@@ -200,11 +250,19 @@ function ensureSingletonAudioGraph(currentSettings: AudioSettings): SingletonAud
     });
     graph.eqFilters = filters;
 
-    const bassBoost = ctx.createBiquadFilter();
-    bassBoost.type = "lowshelf";
-    bassBoost.frequency.value = 85;
-    bassBoost.gain.value = currentSettings.bassBoost ? 7.5 : 0;
-    graph.bassFilter = bassBoost;
+    const vocal = ctx.createBiquadFilter();
+    vocal.type = "peaking";
+    vocal.frequency.value = 2400;
+    vocal.Q.value = 0.95;
+    graph.vocalFilter = vocal;
+
+    const treble = ctx.createBiquadFilter();
+    treble.type = "highshelf";
+    treble.frequency.value = 8500;
+    graph.trebleFilter = treble;
+
+    const compressor = ctx.createDynamicsCompressor();
+    graph.compressor = compressor;
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
@@ -215,13 +273,17 @@ function ensureSingletonAudioGraph(currentSettings: AudioSettings): SingletonAud
     gain.gain.value = currentSettings.volume;
     graph.gainNode = gain;
 
-    let prev: AudioNode = source;
+    source.connect(subBass);
+    subBass.connect(bassBoost);
+    let prev: AudioNode = bassBoost;
     for (const f of filters) {
       prev.connect(f);
       prev = f;
     }
-    prev.connect(bassBoost);
-    bassBoost.connect(analyser);
+    prev.connect(vocal);
+    vocal.connect(treble);
+    treble.connect(compressor);
+    compressor.connect(analyser);
     analyser.connect(gain);
     gain.connect(ctx.destination);
 
@@ -243,6 +305,7 @@ export function useAuraPlayer(
   const [settings, setSettings] = useState<AudioSettings>(DEFAULT_SETTINGS);
   const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(-1);
+  const [playHistory, setPlayHistory] = useState<Track[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [isLoadingTrack, setIsLoadingTrack] = useState(false);
@@ -256,6 +319,8 @@ export function useAuraPlayer(
   const [sleepAtTrackEnd, setSleepAtTrackEndState] = useState(false);
   const [campurMode, setCampurMode] = useState(false);
   const [isUsingIframe, setIsUsingIframe] = useState(false);
+
+  const crossfadeIntervalRef = useRef<number | null>(null);
 
   const sleepAtTrackEndRef = useRef(false);
   sleepAtTrackEndRef.current = sleepAtTrackEnd;
@@ -837,6 +902,10 @@ export function useAuraPlayer(
       if (!track) return;
 
       clearStreamWatchdog();
+      if (crossfadeIntervalRef.current !== null) {
+        clearInterval(crossfadeIntervalRef.current);
+        crossfadeIntervalRef.current = null;
+      }
       failedYtIdsRef.current = [];
       ytFallbackQueueRef.current = [];
       ytFallbackInFlightRef.current = false;
@@ -846,6 +915,11 @@ export function useAuraPlayer(
       }
       const abortCtrl = new AbortController();
       activeFetchAbortRef.current = abortCtrl;
+
+      const prevTrack = currentTrackRef.current;
+      if (prevTrack && prevTrack.id !== track.id) {
+        setPlayHistory((prev) => [prevTrack, ...prev.filter((t) => t.id !== prevTrack.id)].slice(0, 30));
+      }
 
       const initialDur = track.duration && track.duration >= 30 ? track.duration : 210;
       durationRef.current = initialDur;
@@ -860,6 +934,38 @@ export function useAuraPlayer(
 
       // Synchronously unlock Web Audio context during user click gesture
       ensureAudioGraph();
+
+      // Smooth fade-in ramp when Crossfade (> 0s) is active
+      const cfSec = settingsRef.current.crossfadeSeconds || 0;
+      if (cfSec > 0) {
+        const rampMs = Math.min(cfSec, 6) * 1000;
+        const targetVol = settingsRef.current.volume;
+        const graph = graphRef.current;
+        if (graph.gainNode && graph.audioCtx) {
+          const ctx = graph.audioCtx;
+          graph.gainNode.gain.cancelScheduledValues(ctx.currentTime);
+          graph.gainNode.gain.setValueAtTime(0.02, ctx.currentTime);
+          graph.gainNode.gain.linearRampToValueAtTime(targetVol, ctx.currentTime + rampMs / 1000);
+        }
+        const startTs = performance.now();
+        crossfadeIntervalRef.current = window.setInterval(() => {
+          const elapsed = performance.now() - startTs;
+          const progress = Math.min(1, elapsed / rampMs);
+          const vol = targetVol * (0.1 + 0.9 * progress);
+          graph.fallbackAudio.volume = vol;
+          if (ytPlayerRef.current && ytReadyRef.current) {
+            try {
+              ytPlayerRef.current.setVolume(Math.round(vol * 100));
+            } catch {
+              // ignore
+            }
+          }
+          if (progress >= 1 && crossfadeIntervalRef.current !== null) {
+            clearInterval(crossfadeIntervalRef.current);
+            crossfadeIntervalRef.current = null;
+          }
+        }, 80);
+      }
 
       // 1. Local Offline Audio (IndexedDB Blob + Singleton Web Audio 5-Band EQ & Analyser)
       if (track.sourceType === "local") {
@@ -933,7 +1039,7 @@ export function useAuraPlayer(
         const resolved = await Promise.race<Track | null>([
           resolveFullTrackStream(track, abortCtrl.signal),
           new Promise<null>((resolve) => {
-            window.setTimeout(() => resolve(null), 6500);
+            window.setTimeout(() => resolve(null), 9500);
           }),
         ]);
         if (session !== playbackSessionRef.current || abortCtrl.signal.aborted) return;
@@ -952,7 +1058,7 @@ export function useAuraPlayer(
         if (abortCtrl.signal.aborted || session !== playbackSessionRef.current) return;
       }
 
-      reportStreamUnavailable(session, "Audio resmi lagu ini belum tersedia.");
+      reportStreamUnavailable(session, "Sumber audio resmi tidak merespons — silakan coba lagu lain.");
     },
     [
       clearStreamWatchdog,
@@ -1646,6 +1752,47 @@ export function useAuraPlayer(
     });
   }, []);
 
+  const reorderQueue = useCallback((fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx) return;
+    setQueue((prev) => {
+      if (
+        fromIdx < 0 ||
+        toIdx < 0 ||
+        fromIdx >= prev.length ||
+        toIdx >= prev.length
+      ) {
+        return prev;
+      }
+      const curPlayingId = prev[queueIndexRef.current]?.id;
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      if (curPlayingId) {
+        const newActiveIdx = copy.findIndex((t) => t.id === curPlayingId);
+        if (newActiveIdx >= 0) {
+          queueIndexRef.current = newActiveIdx;
+          setQueueIndex(newActiveIdx);
+        }
+      }
+      queueRef.current = copy;
+      return copy;
+    });
+  }, []);
+
+  const clearUpcomingQueue = useCallback(() => {
+    setQueue((prev) => {
+      const idx = queueIndexRef.current;
+      if (idx < 0 || idx >= prev.length) return [];
+      const sliced = prev.slice(0, idx + 1);
+      queueRef.current = sliced;
+      return sliced;
+    });
+  }, []);
+
+  const clearPlayHistory = useCallback(() => {
+    setPlayHistory([]);
+  }, []);
+
   const setQueueTracks = useCallback(
     (tracks: Track[], autoplay = false) => {
       smartRadioSeedRef.current = null;
@@ -1691,7 +1838,20 @@ export function useAuraPlayer(
         ...settingsRef.current,
         eqPreset: preset,
         eqBands: [...EQ_PRESETS[preset]] as EQBands,
-        bassBoost: preset === "Bass Boost" ? true : settingsRef.current.bassBoost && preset !== "Flat",
+        bassBoost:
+          preset === "Deep Bass" || preset === "Bass & Treble"
+            ? true
+            : preset === "Flat"
+            ? false
+            : settingsRef.current.bassBoost,
+        bassBoostAmount:
+          preset === "Deep Bass"
+            ? 75
+            : preset === "Bass & Treble"
+            ? 55
+            : preset === "Flat"
+            ? 0
+            : settingsRef.current.bassBoostAmount,
       };
       syncDSPToSettings(next);
       persistSettings(next);
@@ -1717,9 +1877,47 @@ export function useAuraPlayer(
 
   const toggleBassBoost = useCallback(() => {
     ensureAudioGraph();
+    const nextEnabled = !settingsRef.current.bassBoost;
     const next: AudioSettings = {
       ...settingsRef.current,
-      bassBoost: !settingsRef.current.bassBoost,
+      bassBoost: nextEnabled,
+      bassBoostAmount: nextEnabled
+        ? Math.max(60, settingsRef.current.bassBoostAmount || 65)
+        : 0,
+    };
+    syncDSPToSettings(next);
+    persistSettings(next);
+  }, [ensureAudioGraph, persistSettings, syncDSPToSettings]);
+
+  const updateSettings = useCallback(
+    (patch: Partial<AudioSettings>) => {
+      ensureAudioGraph();
+      const next: AudioSettings = {
+        ...settingsRef.current,
+        ...patch,
+      };
+      if (typeof patch.bassBoostAmount === "number") {
+        next.bassBoost = patch.bassBoostAmount > 0;
+      }
+      syncDSPToSettings(next);
+      persistSettings(next);
+    },
+    [ensureAudioGraph, persistSettings, syncDSPToSettings]
+  );
+
+  const resetDSPSettings = useCallback(() => {
+    ensureAudioGraph();
+    const next: AudioSettings = {
+      ...settingsRef.current,
+      eqPreset: "Flat",
+      eqBands: [0, 0, 0, 0, 0],
+      bassBoost: false,
+      bassBoostAmount: 0,
+      subBassPunch: 0,
+      trebleClarity: 0,
+      vocalBoost: 0,
+      autoNormalize: false,
+      crossfadeSeconds: 0,
     };
     syncDSPToSettings(next);
     persistSettings(next);
@@ -1736,6 +1934,7 @@ export function useAuraPlayer(
     currentTrack,
     queue,
     queueIndex,
+    playHistory,
     isPlaying,
     isUsingIframe,
     audioMode,
@@ -1762,6 +1961,9 @@ export function useAuraPlayer(
     addToQueue,
     playNextInQueue,
     removeFromQueue,
+    reorderQueue,
+    clearUpcomingQueue,
+    clearPlayHistory,
     setQueueTracks,
     setVolume,
     toggleShuffle,
@@ -1770,6 +1972,8 @@ export function useAuraPlayer(
     setEQPreset,
     setEQBand,
     toggleBassBoost,
+    updateSettings,
+    resetDSPSettings,
     toggleVisualizer,
     setSleepTimer,
     setSleepAtTrackEnd,
