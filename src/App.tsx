@@ -54,6 +54,7 @@ import {
   importAudioFiles,
 } from "./services/trackImporter";
 import {
+  applyCoverQuality,
   curatedChartToTrack,
   deduplicateTracks,
   discoverDynamicFeed,
@@ -672,6 +673,100 @@ export default function App() {
       )
       .slice(0, 14);
   }, [allKnownTracks, hiddenTrackIds, searchQuery]);
+
+  const pamungkasMixes = useMemo<SearchMixPlaylist[]>(() => {
+    const pamungkasTracks = topHitsOriginal
+      .filter((c) => !hiddenTrackIds.has(c.id) && /^pamungkas$/i.test(c.artist))
+      .map(chartItemToTrack);
+    if (pamungkasTracks.length === 0) return [];
+    const pickCover = (mixId: string, list: Track[]) =>
+      applyCoverQuality(
+        customMixCovers[mixId] || list[0]?.coverUrl || DEFAULT_COVER_IMAGE,
+        settings.dataSaverCovers
+      ) || DEFAULT_COVER_IMAGE;
+    const byAlbum = (re: RegExp) => pamungkasTracks.filter((t) => re.test(t.album));
+    const specs: Array<{
+      id: string;
+      title: string;
+      badgeLabel: string;
+      description: string;
+      colorHex: string;
+      tracks: Track[];
+    }> = [
+      {
+        id: "pamungkas_all_albums",
+        title: "Semua Lagu Pamungkas",
+        badgeLabel: "Koleksi Lengkap",
+        description: "Seluruh lagu hits & album studio resmi Pamungkas dalam satu koleksi.",
+        colorHex: "#4E1B2B",
+        tracks: pamungkasTracks,
+      },
+      {
+        id: "pamungkas_album_walk_the_talk",
+        title: "Walk the Talk",
+        badgeLabel: "Album Studio",
+        description: "Album debut resmi Pamungkas (One Only, Kenangan Manis, Monolog, Jejak).",
+        colorHex: "#6B2737",
+        tracks: byAlbum(/^walk the talk$/i),
+      },
+      {
+        id: "pamungkas_album_flying_solo",
+        title: "Flying Solo",
+        badgeLabel: "Album Studio",
+        description: "Album studio kedua Pamungkas (To The Bone, Flying Solo, Untitled).",
+        colorHex: "#1E3A5F",
+        tracks: byAlbum(/^flying solo$/i),
+      },
+      {
+        id: "pamungkas_album_solipsism",
+        title: "Solipsism & 0.2",
+        badgeLabel: "Album Studio",
+        description: "Solipsism & Solipsism 0.2 (I Don't Wanna Be Alone, Deeper, Live Forever).",
+        colorHex: "#312E81",
+        tracks: byAlbum(/^solipsism/i),
+      },
+      {
+        id: "pamungkas_album_hardcore_romance",
+        title: "Hardcore Romance",
+        badgeLabel: "Album Studio",
+        description: "Rilisan Hardcore Romance (One Bad Day, I Love About You, Wanna Be Yours).",
+        colorHex: "#7F1D1D",
+        tracks: byAlbum(/^hardcore romance$/i),
+      },
+      {
+        id: "pamungkas_album_birdy",
+        title: "Birdy",
+        badgeLabel: "Album Studio",
+        description: "Album Birdy resmi oleh Pamungkas (Birdy, Begin Again, A Day That Feels Better).",
+        colorHex: "#0F766E",
+        tracks: byAlbum(/^birdy$/i),
+      },
+    ];
+    return specs
+      .filter((s) => s.tracks.length > 0)
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        description: s.description,
+        coverUrl: pickCover(s.id, s.tracks),
+        creator: "Pamungkas",
+        badgeLabel: s.badgeLabel,
+        colorHex: s.colorHex,
+        tracks: s.tracks,
+      }));
+  }, [topHitsOriginal, hiddenTrackIds, customMixCovers, settings.dataSaverCovers]);
+
+  const dropdownMatchingPamungkasMixes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as SearchMixPlaylist[];
+    return pamungkasMixes.filter(
+      (m) =>
+        "pamungkas".includes(q) ||
+        q.includes("pamungkas") ||
+        m.title.toLowerCase().includes(q) ||
+        m.tracks.some((t) => t.title.toLowerCase().includes(q))
+    );
+  }, [pamungkasMixes, searchQuery]);
 
   const executeLiveOnlineSearch = useCallback(
     async (rawQuery: string, recordRecent = false) => {
@@ -1457,7 +1552,41 @@ export default function App() {
                       </button>
                     </div>
 
-                    {dropdownTracks.length === 0 ? (
+                    {dropdownMatchingPamungkasMixes.length > 0 && (
+                      <div className="space-y-1 border-b border-white/[0.08] pb-2">
+                        <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-[#FF6B35]">
+                          Album &amp; Koleksi Pamungkas
+                        </p>
+                        {dropdownMatchingPamungkasMixes.slice(0, 4).map((mix) => (
+                          <button
+                            key={`drop_mix_${mix.id}`}
+                            type="button"
+                            onClick={() => {
+                              setDesktopSearchFocused(false);
+                              handleOpenMixPlaylist(mix);
+                            }}
+                            className="flex w-full items-center gap-3 rounded-lg p-1.5 text-left hover:bg-white/10 transition-colors"
+                          >
+                            <img
+                              src={mix.coverUrl}
+                              alt={mix.title}
+                              referrerPolicy="no-referrer"
+                              className="h-10 w-10 rounded-lg object-cover bg-[#242429] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-[#FAFAFA]">
+                                {mix.title}
+                              </p>
+                              <p className="truncate text-xs text-[#A1A1AA]">
+                                {mix.badgeLabel} · Pamungkas · {mix.tracks.length} lagu
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {dropdownTracks.length === 0 && dropdownMatchingPamungkasMixes.length === 0 ? (
                       <p className="px-2 py-4 text-center text-xs text-neutral-400">
                         {isSearchingOnline
                           ? "Mencari rekaman resmi..."
@@ -1864,6 +1993,35 @@ export default function App() {
                   </div>
                 )}
               </button>
+
+              {pamungkasMixes[0] && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMixPlaylist(pamungkasMixes[0])}
+                  title="Semua Lagu Pamungkas"
+                  className={`flex w-full items-center gap-3 rounded-lg p-1.5 transition-colors hover:bg-[#242429] ${
+                    leftSidebarExpanded ? "justify-start" : "justify-center"
+                  }`}
+                >
+                  <img
+                    src={pamungkasMixes[0].coverUrl}
+                    alt={pamungkasMixes[0].title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="h-11 w-11 rounded-lg object-cover shrink-0 bg-[#242429]"
+                  />
+                  {leftSidebarExpanded && (
+                    <div className="min-w-0 text-left">
+                      <p className="truncate text-xs font-bold text-[#FAFAFA]">
+                        Pamungkas · Semua Album
+                      </p>
+                      <p className="truncate text-[11px] text-[#A1A1AA]">
+                        Album · {pamungkasMixes[0].tracks.length} lagu
+                      </p>
+                    </div>
+                  )}
+                </button>
+              )}
 
               {playlists.slice(0, 8).map((pl) => {
                 const firstTrack =

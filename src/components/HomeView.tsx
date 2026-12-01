@@ -429,6 +429,19 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
           });
         },
       },
+      ...(pamungkasAlbums[0]
+        ? [
+            {
+              id: "pamungkas_all",
+              title: "Pamungkas · Semua Album",
+              cover: pamungkasAlbums[0].coverUrl,
+              icon: Disc3,
+              onClick: () => {
+                onOpenMixPlaylist(pamungkasAlbums[0]);
+              },
+            },
+          ]
+        : []),
     ];
   }, [
     savedTracks,
@@ -439,6 +452,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
     indoSantaiTracks,
     ngeBeatTracks,
     malamTracks,
+    pamungkasAlbums,
     customMixCovers,
     dataSaverCovers,
     onOpenLibraryCollection,
@@ -657,7 +671,7 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
               {pamungkasTracks.length} lagu resmi
             </span>
           </div>
-          <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 sm:overflow-visible">
+          <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 sm:overflow-visible">
             {pamungkasAlbums.map((albumMix) => (
               <button
                 key={albumMix.id}
