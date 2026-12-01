@@ -138,22 +138,41 @@ const LibraryViewInner: React.FC<LibraryViewProps> = ({
     folderInputRef.current?.click();
   };
 
-  // Group Albums & Artists from all known local + saved tracks
+  // Group Albums & Artists from local/saved tracks plus official Pamungkas discography albums
   const albumGroups = useMemo(() => {
     const map = new Map<string, Track[]>();
+    const addToAlbum = (albumKey: string, t: Track) => {
+      const arr = map.get(albumKey) ?? [];
+      if (
+        !arr.some(
+          (x) =>
+            x.id === t.id ||
+            (x.title.toLowerCase() === t.title.toLowerCase() &&
+              x.artist.toLowerCase() === t.artist.toLowerCase())
+        )
+      ) {
+        arr.push(t);
+      }
+      map.set(albumKey, arr);
+    };
+
     for (const t of [...localTracks, ...savedTracks]) {
-      const key = t.album || "Single";
-      const arr = map.get(key) ?? [];
-      if (!arr.some((x) => x.id === t.id)) arr.push(t);
-      map.set(key, arr);
+      addToAlbum(t.album || "Single", t);
     }
+
+    const pamungkasCatalog = allKnownTracks.filter((t) => /^pamungkas$/i.test(t.artist));
+    for (const t of pamungkasCatalog) {
+      addToAlbum("Pamungkas — Semua Album", t);
+      addToAlbum(t.album || "Pamungkas Singles", t);
+    }
+
     return Array.from(map.entries()).map(([name, tracks]) => ({
       name,
       tracks,
       cover: tracks[0]?.coverUrl || DEFAULT_COVER_IMAGE,
       artist: tracks[0]?.artist || "Various Artists",
     }));
-  }, [localTracks, savedTracks]);
+  }, [localTracks, savedTracks, allKnownTracks]);
 
   const artistGroups = useMemo(() => {
     const map = new Map<string, Track[]>();

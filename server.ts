@@ -1,9 +1,13 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { CURATED_TOP_HITS_ORIGINAL } from "./src/data/officialHits";
+
+const execFileAsync = promisify(execFile);
 
 dotenv.config();
 
@@ -223,14 +227,32 @@ function isRejectedNonOriginal(title: string, uploader: string, rawUserQuery: st
   return false;
 }
 
-function scoreOfficialCandidate(c: RawYouTubeCandidate, rawUserQuery: string): number {
+function scoreOfficialCandidate(
+  c: RawYouTubeCandidate,
+  rawUserQuery: string,
+  targetArtist = ""
+): number {
   let score = 0;
   const uploaderLower = c.uploader.toLowerCase();
   const titleLower = c.title.toLowerCase();
+  const normArtist = targetArtist.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  const artistTokens = normArtist.split(/\s+/).filter((w) => w.length >= 3);
+  const matchesTargetArtist =
+    artistTokens.length > 0 &&
+    artistTokens.every(
+      (tok) => uploaderLower.includes(tok) || titleLower.includes(tok)
+    );
 
   // Auto-generated YouTube Topic channels are 100% official studio audio & rarely embed-blocked
   if (/\s-\s*topic$/i.test(c.uploader)) {
     score += 150;
+    if (artistTokens.length > 0 && !matchesTargetArtist) {
+      // Penalize unrelated artists who happen to have an identically titled song
+      score -= 260;
+    }
+  }
+  if (matchesTargetArtist) {
+    score += 240;
   }
   if (titleLower.includes("official audio")) {
     score += 100;
@@ -298,16 +320,36 @@ async function fetchDirectYouTubeHtmlSearch(searchTerm: string): Promise<RawYouT
   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(
     searchTerm
   )}&sp=EgIQAQ%253D%253D`;
-  const resp = await fetch(url, {
-    headers: {
-      "User-Agent":
+  let html = "";
+  try {
+    const resp = await fetch(url, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9,id;q=0.8",
+      },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!resp.ok) throw new Error("yt html error");
+    html = await resp.text();
+  } catch {
+    // Fallback to curl when Node undici rejects >16KB YouTube response headers
+    const { stdout } = await execFileAsync(
+      "curl",
+      [
+        "-sL",
+        "--max-time",
+        "6",
+        "-A",
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-      "Accept-Language": "en-US,en;q=0.9,id;q=0.8",
-    },
-    signal: AbortSignal.timeout(5500),
-  });
-  if (!resp.ok) throw new Error("yt html error");
-  const html = await resp.text();
+        "-H",
+        "Accept-Language: en-US,en;q=0.9,id;q=0.8",
+        url,
+      ],
+      { maxBuffer: 8 * 1024 * 1024 }
+    );
+    html = stdout || "";
+  }
   const marker = "var ytInitialData = ";
   const startIdx = html.indexOf(marker);
   if (startIdx === -1) throw new Error("no marker");
@@ -405,9 +447,10 @@ function cleanDisplayMeta(rawTitle: string, rawUploader: string): { title: strin
 async function searchOfficialYouTubeAudio(
   rawQuery: string,
   limit = 12,
-  excludeIds: Set<string> = new Set()
+  excludeIds: Set<string> = new Set(),
+  targetArtist = ""
 ): Promise<NormalizedYouTubeTrack[]> {
-  const cacheKey = `${rawQuery.toLowerCase()}__${limit}`;
+  const cacheKey = `${rawQuery.toLowerCase()}__${targetArtist.toLowerCase()}__${limit}`;
   if (excludeIds.size === 0) {
     const cached = searchCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
@@ -463,7 +506,11 @@ async function searchOfficialYouTubeAudio(
   }
 
   const preRanked = Array.from(byId.values())
-    .sort((a, b) => scoreOfficialCandidate(b, rawQuery) - scoreOfficialCandidate(a, rawQuery))
+    .sort(
+      (a, b) =>
+        scoreOfficialCandidate(b, rawQuery, targetArtist) -
+        scoreOfficialCandidate(a, rawQuery, targetArtist)
+    )
     .slice(0, Math.max(limit + 4, 10));
 
   const embedChecks = await Promise.all(
@@ -654,8 +701,8 @@ async function startServer() {
 
     try {
       const [topicAlts, primaryAlts] = await Promise.all([
-        searchOfficialYouTubeAudio(`${query} Topic`, 8, excludeIds),
-        searchOfficialYouTubeAudio(query, 8, excludeIds),
+        searchOfficialYouTubeAudio(`${query} Topic`, 8, excludeIds, primaryArtist),
+        searchOfficialYouTubeAudio(query, 8, excludeIds, primaryArtist),
       ]);
       const merged: NormalizedYouTubeTrack[] = [];
       const seenIds = new Set<string>(excludeIds);
@@ -668,7 +715,8 @@ async function startServer() {
         const audioAlts = await searchOfficialYouTubeAudio(
           `${cleanTitle} ${primaryArtist} official audio`,
           8,
-          seenIds
+          seenIds,
+          primaryArtist
         );
         for (const item of audioAlts) {
           if (!item.youtubeId || seenIds.has(item.youtubeId)) continue;
@@ -676,7 +724,23 @@ async function startServer() {
           merged.push(item);
         }
       }
-      res.json({ alternatives: merged.slice(0, 12) });
+      const artistNormTokens = primaryArtist
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+      const artistFiltered =
+        artistNormTokens.length > 0
+          ? merged.filter((m) =>
+              artistNormTokens.some(
+                (tok) =>
+                  m.artist.toLowerCase().includes(tok) ||
+                  m.title.toLowerCase().includes(tok)
+              )
+            )
+          : merged;
+      const finalAlts = artistFiltered.length > 0 ? artistFiltered : merged;
+      res.json({ alternatives: finalAlts.slice(0, 12) });
     } catch {
       res.json({ alternatives: [] });
     }

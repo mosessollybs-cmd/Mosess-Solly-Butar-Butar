@@ -1161,17 +1161,18 @@ export function buildSearchMixPlaylists(
 
   const artistTracks = deduplicateTracks(
     [
+      ...curatedPool.filter((c) => artistsShareTokens(c.artist, displayArtist)),
       ...tracks.filter((t) => artistsShareTokens(t.artist, displayArtist)),
       ...tracks,
     ],
-    24
+    65
   );
 
   if (artistTracks.length > 0) {
     mixes.push({
       id: `mix_thisis_${slug}`,
       title: `This Is ${displayArtist}`,
-      description: `Lagu resmi paling populer dan pilihan studio terbaik dari ${displayArtist}.`,
+      description: `Koleksi lengkap lagu resmi dan pilihan studio terbaik dari ${displayArtist}.`,
       coverUrl:
         artistTracks.find((t) => t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)?.coverUrl ||
         DEFAULT_COVER_IMAGE,
@@ -1179,6 +1180,36 @@ export function buildSearchMixPlaylists(
       badgeLabel: "Playlist Artis",
       colorHex: "#1E3A2F",
       tracks: artistTracks,
+    });
+  }
+
+  // Surface official multi-track albums from matched artist (e.g. Pamungkas: Walk the Talk, Flying Solo, Solipsism, Birdy, Hardcore Romance)
+  const albumGroupsMap = new Map<string, Track[]>();
+  for (const t of artistTracks) {
+    const albName = (t.album || "").trim();
+    if (!albName || /official (topic|studio) audio|official release/i.test(albName)) continue;
+    const list = albumGroupsMap.get(albName) ?? [];
+    list.push(t);
+    albumGroupsMap.set(albName, list);
+  }
+  const multiTrackAlbums = Array.from(albumGroupsMap.entries())
+    .filter(([, list]) => list.length >= 2)
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 5);
+
+  for (const [albumName, albumTracks] of multiTrackAlbums) {
+    const albSlug = albumName.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    mixes.push({
+      id: `mix_album_${albSlug}`,
+      title: albumName,
+      description: `Album resmi ${albumName} oleh ${displayArtist}.`,
+      coverUrl:
+        albumTracks.find((t) => t.coverUrl && t.coverUrl !== DEFAULT_COVER_IMAGE)?.coverUrl ||
+        DEFAULT_COVER_IMAGE,
+      creator: displayArtist,
+      badgeLabel: "Album Resmi",
+      colorHex: "#4E1B2B",
+      tracks: albumTracks,
     });
   }
 
@@ -1253,5 +1284,5 @@ export function buildSearchMixPlaylists(
     });
   }
 
-  return mixes.slice(0, 4);
+  return mixes.slice(0, 8);
 }

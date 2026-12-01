@@ -198,6 +198,98 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
     [curatedTracks]
   );
 
+  const pamungkasTracks = useMemo(
+    () => curatedTracks.filter((t) => /^pamungkas$/i.test(t.artist)),
+    [curatedTracks]
+  );
+
+  const pamungkasAlbums = useMemo<SearchMixPlaylist[]>(() => {
+    if (pamungkasTracks.length === 0) return [];
+    const byAlbum = (re: RegExp) => pamungkasTracks.filter((t) => re.test(t.album));
+    const pickCover = (mixId: string, list: Track[]) =>
+      applyCoverQuality(customMixCovers?.[mixId] || list[0]?.coverUrl || DEFAULT_COVER_IMAGE, dataSaverCovers) ||
+      DEFAULT_COVER_IMAGE;
+
+    const specs: Array<{
+      id: string;
+      title: string;
+      badgeLabel: string;
+      description: string;
+      colorHex: string;
+      tracks: Track[];
+    }> = [
+      {
+        id: "pamungkas_all_albums",
+        title: "Semua Lagu Pamungkas",
+        badgeLabel: "Koleksi Lengkap",
+        description: "Seluruh lagu hits & album studio resmi Pamungkas dalam satu koleksi.",
+        colorHex: "#4E1B2B",
+        tracks: pamungkasTracks,
+      },
+      {
+        id: "pamungkas_album_walk_the_talk",
+        title: "Walk the Talk",
+        badgeLabel: "Album Studio",
+        description: "Album debut resmi Pamungkas (One Only, Kenangan Manis, Monolog, Jejak).",
+        colorHex: "#6B2737",
+        tracks: byAlbum(/^walk the talk$/i),
+      },
+      {
+        id: "pamungkas_album_flying_solo",
+        title: "Flying Solo",
+        badgeLabel: "Album Studio",
+        description: "Album studio kedua Pamungkas (To The Bone, Flying Solo, Untitled).",
+        colorHex: "#1E3A5F",
+        tracks: byAlbum(/^flying solo$/i),
+      },
+      {
+        id: "pamungkas_album_solipsism",
+        title: "Solipsism & 0.2",
+        badgeLabel: "Album Studio",
+        description: "Solipsism & Solipsism 0.2 (I Don't Wanna Be Alone, Deeper, Live Forever).",
+        colorHex: "#312E81",
+        tracks: byAlbum(/^solipsism/i),
+      },
+      {
+        id: "pamungkas_album_hardcore_romance",
+        title: "Hardcore Romance",
+        badgeLabel: "Album Studio",
+        description: "Rilisan Hardcore Romance (One Bad Day, I Love About You, Wanna Be Yours).",
+        colorHex: "#7F1D1D",
+        tracks: byAlbum(/^hardcore romance$/i),
+      },
+      {
+        id: "pamungkas_album_birdy",
+        title: "Birdy",
+        badgeLabel: "Album Studio",
+        description: "Album Birdy resmi oleh Pamungkas (Birdy, Begin Again, A Day That Feels Better).",
+        colorHex: "#0F766E",
+        tracks: byAlbum(/^birdy$/i),
+      },
+      {
+        id: "pamungkas_album_singles",
+        title: "Single & EP Pilihan",
+        badgeLabel: "Single & EP",
+        description: "Pupus, Risalah Hati, Putus, Kemarin, dan Berapa Kali Kita Akan Saling Memaafkan.",
+        colorHex: "#3F3F46",
+        tracks: byAlbum(/pupus|putus|kemarin|berapa kali/i),
+      },
+    ];
+
+    return specs
+      .filter((s) => s.tracks.length > 0)
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        description: s.description,
+        coverUrl: pickCover(s.id, s.tracks),
+        creator: "Pamungkas",
+        badgeLabel: s.badgeLabel,
+        colorHex: s.colorHex,
+        tracks: s.tracks,
+      }));
+  }, [pamungkasTracks, customMixCovers, dataSaverCovers]);
+
   // Clicking ANY shortcut opens its Playlist Detail / Library Collection (NEVER auto-plays!)
   const shortcuts = useMemo(() => {
     const pickCover = (mixId: string, fallback: string) =>
@@ -553,6 +645,49 @@ const HomeViewInner: React.FC<HomeViewProps> = ({
           ))}
         </div>
       </section>
+
+      {/* Pamungkas Discography & Full Album Collection */}
+      {filter !== "Lagu Offline" && pamungkasAlbums.length > 0 && (
+        <section aria-label="Album Pamungkas" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold tracking-tight text-[#FAFAFA]">
+              Album &amp; Koleksi Pamungkas
+            </h2>
+            <span className="text-[11px] font-semibold text-[#A1A1AA]">
+              {pamungkasTracks.length} lagu resmi
+            </span>
+          </div>
+          <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1 sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 sm:overflow-visible">
+            {pamungkasAlbums.map((albumMix) => (
+              <button
+                key={albumMix.id}
+                type="button"
+                onClick={() => onOpenMixPlaylist(albumMix)}
+                className="group flex w-36 sm:w-auto shrink-0 flex-col rounded-2xl bg-[#18181C]/78 border border-white/[0.08] p-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#242429] hover:shadow-xl"
+              >
+                <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#242429] shadow-lg ring-1 ring-white/[0.08]">
+                  <img
+                    src={albumMix.coverUrl}
+                    alt={albumMix.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = DEFAULT_COVER_IMAGE;
+                    }}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                </div>
+                <p className="mt-2 truncate text-xs font-bold text-[#FAFAFA]">
+                  {albumMix.title}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">
+                  {albumMix.tracks.length} lagu · {albumMix.badgeLabel}
+                </p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Section 1: Eksplorasi Katalog Tanpa Batas & Genre Dinamis */}
       <section className="space-y-3">
