@@ -417,14 +417,21 @@ async function searchOfficialYouTubeAudio(
   const hasSuffix = /\b(official audio|topic|official lyric)\b/i.test(rawQuery);
   const queryTopic = hasSuffix ? rawQuery : `${rawQuery} Topic`;
   const queryOfficial = hasSuffix ? rawQuery : `${rawQuery} Official Audio`;
+  const needBroadOfficial = excludeIds.size > 0;
 
-  const [topicList, officialList] = await Promise.all([
+  const [topicList, officialList, lyricList, generalList] = await Promise.all([
     fetchYouTubeCandidatesForQuery(queryTopic),
     fetchYouTubeCandidatesForQuery(queryOfficial),
+    needBroadOfficial
+      ? fetchYouTubeCandidatesForQuery(`${rawQuery} official lyric video`)
+      : Promise.resolve([] as RawYouTubeCandidate[]),
+    needBroadOfficial
+      ? fetchYouTubeCandidatesForQuery(rawQuery)
+      : Promise.resolve([] as RawYouTubeCandidate[]),
   ]);
 
   const byId = new Map<string, RawYouTubeCandidate>();
-  for (const c of [...topicList, ...officialList]) {
+  for (const c of [...topicList, ...officialList, ...lyricList, ...generalList]) {
     if (excludeIds.has(c.videoId)) continue;
     if (isRejectedNonOriginal(c.title, c.uploader, rawQuery)) continue;
     if (!byId.has(c.videoId)) {
@@ -445,9 +452,9 @@ async function searchOfficialYouTubeAudio(
     ranked.map(async (c, idx) => {
       const isTopic = /\s-\s*topic$/i.test(c.uploader);
       const cleaned = cleanDisplayMeta(c.title, c.uploader);
-      // Enrich top 6 results with square HD official cover art
+      // Enrich top 10 results with square HD official cover art
       const artMeta =
-        idx < 6
+        idx < 10
           ? await fetchOfficialArtworkMeta(cleaned.title, cleaned.artist).catch(() => null)
           : null;
       return {
@@ -543,7 +550,7 @@ async function startServer() {
     }
 
     try {
-      const tracks = await searchOfficialYouTubeAudio(q, 14);
+      const tracks = await searchOfficialYouTubeAudio(q, 20);
       res.json({
         query: q,
         tracks,
@@ -566,7 +573,7 @@ async function startServer() {
       let topTrack: NormalizedYouTubeTrack | null = null;
 
       if (!youtubeId && rawQ) {
-        const tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 3);
+        const tracks = await searchOfficialYouTubeAudio(rawQ.slice(0, 120), 4);
         topTrack = tracks[0] ?? null;
         youtubeId = topTrack?.youtubeId || "";
       }
@@ -606,7 +613,7 @@ async function startServer() {
     }
 
     try {
-      const alternatives = await searchOfficialYouTubeAudio(query, 6, excludeIds);
+      const alternatives = await searchOfficialYouTubeAudio(query, 8, excludeIds);
       res.json({ alternatives });
     } catch {
       res.json({ alternatives: [] });

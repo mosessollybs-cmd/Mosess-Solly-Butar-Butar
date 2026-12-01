@@ -1135,10 +1135,10 @@ export default function App() {
         }}
       />
 
-      {/* Persistent Hidden Official YouTube IFrame Audio Engine (>=200x200 off-screen for mobile & background reliability) */}
+      {/* Persistent Off-Screen YouTube IFrame Audio Engine (200x200 bottom:-210px opacity:0.01 so browser never blocks audio) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[200px] w-[200px] overflow-hidden opacity-[0.001]"
+        className="pointer-events-none fixed -bottom-[210px] right-0 -z-10 h-[200px] w-[200px] overflow-hidden opacity-[0.01]"
       >
         <div ref={ytContainerRef} className="h-[200px] w-[200px]" />
       </div>

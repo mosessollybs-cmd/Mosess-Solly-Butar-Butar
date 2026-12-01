@@ -42,6 +42,9 @@ interface YTPlayerInstance {
   stopVideo: () => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume: (volume: number) => void;
+  unMute: () => void;
+  isMuted?: () => boolean;
+  getIframe?: () => HTMLIFrameElement;
   getCurrentTime: () => number;
   getDuration: () => number;
   getPlayerState: () => number;
@@ -61,7 +64,7 @@ declare global {
           events?: {
             onReady?: (e: { target: YTPlayerInstance }) => void;
             onStateChange?: (e: { data: number; target: YTPlayerInstance }) => void;
-            onError?: () => void;
+            onError?: (e: { data?: number; target?: YTPlayerInstance }) => void;
           };
         }
       ) => YTPlayerInstance;
@@ -70,6 +73,7 @@ declare global {
         PLAYING: number;
         PAUSED: number;
         BUFFERING: number;
+        CUED?: number;
       };
     };
     onYouTubeIframeAPIReady?: () => void;
@@ -300,9 +304,11 @@ export function useAuraPlayer(
   const ytContainerRef = useRef<HTMLDivElement | null>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
+  const ytForceRecreateRef = useRef<boolean>(false);
   const pendingYtIdRef = useRef<string | null>(null);
   const currentYtIdRef = useRef<string | null>(null);
   const failedYtIdsRef = useRef<string[]>([]);
+  const ytFallbackQueueRef = useRef<string[]>([]);
   const ytFallbackInFlightRef = useRef<boolean>(false);
   const onTrackStartedRef = useRef(onTrackStarted);
   onTrackStartedRef.current = onTrackStarted;
@@ -425,7 +431,19 @@ export function useAuraPlayer(
     [clearStreamWatchdog]
   );
 
-  const handleYouTubeErrorOrStallRef = useRef<(session: number) => void>(() => {});
+  const handleYouTubeErrorOrStallRef = useRef<(session: number, errorCode?: number) => void>(() => {});
+
+  const applyIframeAllowAttributes = useCallback((playerInstance?: YTPlayerInstance | null) => {
+    try {
+      const iframe =
+        playerInstance?.getIframe?.() || ytContainerRef.current?.querySelector("iframe");
+      if (iframe) {
+        iframe.setAttribute("allow", "autoplay; encrypted-media; fullscreen");
+      }
+    } catch {
+      // ignore DOM iframe errors
+    }
+  }, []);
 
   const ensureYouTubePlayer = useCallback(
     (videoIdToPlay: string, session: number) => {
@@ -449,16 +467,31 @@ export function useAuraPlayer(
 
       const createPlayer = () => {
         if (!ytContainerRef.current || !window.YT?.Player) return;
+
+        if (ytPlayerRef.current && ytForceRecreateRef.current) {
+          try {
+            ytPlayerRef.current.destroy();
+          } catch {
+            // ignore destroy failure
+          }
+          ytPlayerRef.current = null;
+          ytReadyRef.current = false;
+          ytForceRecreateRef.current = false;
+        }
+
         if (ytPlayerRef.current) {
           if (ytReadyRef.current && pendingYtIdRef.current) {
+            const vidToLoad = pendingYtIdRef.current;
+            pendingYtIdRef.current = null;
             try {
-              ytPlayerRef.current.loadVideoById(pendingYtIdRef.current);
+              applyIframeAllowAttributes(ytPlayerRef.current);
+              ytPlayerRef.current.unMute();
               ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
+              ytPlayerRef.current.loadVideoById(vidToLoad);
               ytPlayerRef.current.playVideo();
             } catch {
               handleYouTubeErrorOrStallRef.current(session);
             }
-            pendingYtIdRef.current = null;
           }
           return;
         }
@@ -469,7 +502,7 @@ export function useAuraPlayer(
         mountEl.className = "h-[200px] w-[200px]";
         hostEl.appendChild(mountEl);
 
-        ytPlayerRef.current = new window.YT.Player(mountEl, {
+        const created = new window.YT.Player(mountEl, {
           height: "200",
           width: "200",
           videoId: videoIdToPlay,
@@ -488,13 +521,17 @@ export function useAuraPlayer(
           events: {
             onReady: (event) => {
               ytReadyRef.current = true;
-              event.target.setVolume(Math.round(settingsRef.current.volume * 100));
-              const pending = pendingYtIdRef.current;
+              ytForceRecreateRef.current = false;
+              applyIframeAllowAttributes(event.target);
+              const targetId = pendingYtIdRef.current;
               pendingYtIdRef.current = null;
               try {
-                if (pending && pending !== videoIdToPlay) {
-                  event.target.loadVideoById(pending);
-                } else {
+                event.target.unMute();
+                event.target.setVolume(Math.round(settingsRef.current.volume * 100));
+                if (targetId && targetId !== videoIdToPlay) {
+                  event.target.loadVideoById(targetId);
+                  event.target.playVideo();
+                } else if (currentYtIdRef.current) {
                   event.target.playVideo();
                 }
               } catch {
@@ -515,6 +552,14 @@ export function useAuraPlayer(
                 setPlaybackError(null);
                 setAudioMode("youtube");
                 setAudioStatusReason(null);
+                try {
+                  if (event.target.isMuted?.()) {
+                    event.target.unMute();
+                  }
+                  event.target.setVolume(Math.round(settingsRef.current.volume * 100));
+                } catch {
+                  // ignore
+                }
                 const dur = event.target.getDuration();
                 if (dur > 0) {
                   durationRef.current = dur;
@@ -527,16 +572,34 @@ export function useAuraPlayer(
                 }
               } else if (state === YTState.BUFFERING) {
                 setIsLoadingTrack(true);
+              } else if (state === (YTState.CUED ?? 5)) {
+                if (isPlayingRef.current || isLoadingTrackRef.current) {
+                  try {
+                    event.target.unMute();
+                    event.target.setVolume(Math.round(settingsRef.current.volume * 100));
+                    event.target.playVideo();
+                  } catch {
+                    // ignore
+                  }
+                }
               } else if (state === YTState.ENDED) {
                 window.dispatchEvent(new CustomEvent("aura-track-ended"));
               }
             },
-            onError: () => {
-              if (activeEngineRef.current !== "youtube-iframe") return;
-              handleYouTubeErrorOrStallRef.current(playbackSessionRef.current);
+            onError: (event) => {
+              if (activeEngineRef.current !== "youtube-iframe" || !currentYtIdRef.current) return;
+              if (!ytReadyRef.current) {
+                ytForceRecreateRef.current = true;
+              }
+              handleYouTubeErrorOrStallRef.current(
+                playbackSessionRef.current,
+                typeof event?.data === "number" ? event.data : undefined
+              );
             },
           },
         });
+        ytPlayerRef.current = created;
+        applyIframeAllowAttributes(created);
       };
 
       if (window.YT?.Player) {
@@ -562,7 +625,7 @@ export function useAuraPlayer(
         createPlayer();
       };
     },
-    [clearStreamWatchdog, notifyTimeSubscribers, reportStreamUnavailable]
+    [applyIframeAllowAttributes, clearStreamWatchdog, notifyTimeSubscribers, reportStreamUnavailable]
   );
 
   handleYouTubeErrorOrStallRef.current = (session: number) => {
@@ -572,8 +635,9 @@ export function useAuraPlayer(
     if (failedId && !failedYtIdsRef.current.includes(failedId)) {
       failedYtIdsRef.current.push(failedId);
     }
+
     const track = currentTrackRef.current;
-    if (!track || failedYtIdsRef.current.length >= 3 || !navigator.onLine) {
+    if (!track || failedYtIdsRef.current.length >= 6 || !navigator.onLine) {
       reportStreamUnavailable(
         session,
         "Lagu ini dibatasi untuk diputar di embed; coba pilih rilisan resmi lain."
@@ -581,16 +645,28 @@ export function useAuraPlayer(
       return;
     }
 
+    // Consume cached embeddable alternatives first for zero-latency switch
+    while (ytFallbackQueueRef.current.length > 0) {
+      const nextCachedId = ytFallbackQueueRef.current.shift();
+      if (nextCachedId && !failedYtIdsRef.current.includes(nextCachedId)) {
+        ensureYouTubePlayer(nextCachedId, session);
+        return;
+      }
+    }
+
     ytFallbackInFlightRef.current = true;
     void fetchYouTubeAlternatives(track.title, track.artist, failedYtIdsRef.current)
       .then((alternatives) => {
         ytFallbackInFlightRef.current = false;
         if (session !== playbackSessionRef.current) return;
-        const nextAlt = alternatives.find(
-          (alt) => alt.youtubeId && !failedYtIdsRef.current.includes(alt.youtubeId)
-        );
-        if (nextAlt?.youtubeId) {
-          ensureYouTubePlayer(nextAlt.youtubeId, session);
+        const validIds = alternatives
+          .map((alt) => alt.youtubeId)
+          .filter((id): id is string => Boolean(id && !failedYtIdsRef.current.includes(id)));
+
+        if (validIds.length > 0) {
+          const [firstAlt, ...restAlts] = validIds;
+          ytFallbackQueueRef.current = restAlts;
+          ensureYouTubePlayer(firstAlt, session);
         } else {
           reportStreamUnavailable(
             session,
@@ -762,6 +838,7 @@ export function useAuraPlayer(
 
       clearStreamWatchdog();
       failedYtIdsRef.current = [];
+      ytFallbackQueueRef.current = [];
       ytFallbackInFlightRef.current = false;
       const session = ++playbackSessionRef.current;
       if (activeFetchAbortRef.current) {
@@ -1039,6 +1116,8 @@ export function useAuraPlayer(
         await loadAndPlayIndex(Math.max(0, queueIndexRef.current), queueRef.current);
         return;
       }
+      ytPlayerRef.current.unMute();
+      ytPlayerRef.current.setVolume(Math.round(settingsRef.current.volume * 100));
       ytPlayerRef.current.playVideo();
       setIsPlaying(true);
       return;

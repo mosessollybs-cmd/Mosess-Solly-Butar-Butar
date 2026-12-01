@@ -593,8 +593,33 @@ export async function searchFullTracks(
 
   const combined = [...curatedMatches, ...ytServerTracks, ...enrichedItunes];
   combined.sort((a, b) => scoreRelevance(b, clean) - scoreRelevance(a, clean));
+  const deduped = deduplicateTracks(combined, limit);
 
-  return deduplicateTracks(combined, limit);
+  // Real-time resolution: ensure top visible search tracks without a youtubeId receive an active embeddable ID
+  const needResolve = deduped
+    .map((t, idx) => ({ t, idx }))
+    .filter(({ t }) => !t.youtubeId && t.sourceType !== "local")
+    .slice(0, 6);
+
+  if (needResolve.length > 0 && !signal?.aborted) {
+    const resolved = await Promise.all(
+      needResolve.map(({ t }) =>
+        resolveFullTrackStream(t, signal).catch(() => null)
+      )
+    );
+    needResolve.forEach(({ idx }, pos) => {
+      const match = resolved[pos];
+      if (match?.youtubeId) {
+        deduped[idx] = {
+          ...deduped[idx],
+          youtubeId: match.youtubeId,
+          format: "OFFICIAL AUDIO",
+        };
+      }
+    });
+  }
+
+  return deduped;
 }
 
 /**
@@ -639,7 +664,7 @@ export async function resolveFullTrackStream(
   }
 
   // 3. Query Express server official YouTube Topic / Official Audio resolver
-  const officialQuery = (track.searchQuery || `${track.title} ${track.artist}`).trim();
+  const officialQuery = `${track.title} ${track.artist} official audio`.trim();
   try {
     const params = new URLSearchParams({ q: officialQuery });
     const resp = await fetch(`/api/online/resolve-track?${params.toString()}`, { signal });
